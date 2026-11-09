@@ -475,6 +475,9 @@ function applyCooldown() {
   const cooling = left > 0;
   btn.disabled = cooling;
   btn.classList.toggle('is-cooling', cooling);
+  // The countdown's timer, joined onto it, waits along.
+  const timer = document.getElementById('host-bar-answers-timer');
+  if (timer) timer.disabled = cooling;
   if (!cooling) return;
   btn.style.setProperty('--cooldown', `${NEXT_COOLDOWN_MS}ms`);
   cooldownTimer = setTimeout(applyCooldown, left);
@@ -523,7 +526,8 @@ onClick('.question-jump-btn', (btn) => {
 
 // Keyboard, on the pages with the bottom bar: ← back a question, → the next
 // one already shown (after stepping back) or else the bar's main button
-// (next question, start the stage, show the answers…), ↑ / ↓ the view
+// (next question, start the stage, show the answers…), Shift+→ the
+// countdown to the stage's answers, ↑ / ↓ the view
 // screen's text bigger / smaller, space the track's ▶ / II, F the view
 // screen's fullscreen picture (Shift+F a hidden one; Esc closes it too), B the bar itself
 // collapsed / back ("bar"), a number straight to
@@ -578,6 +582,16 @@ if (document.getElementById('host-bar')) {
       if (btn && !e.repeat) btn.click();
       return;
     }
+    // Shift+→: the countdown to the stage's answers started now, the timer
+    // button on or off (see the server's ANSWERS_COUNTDOWN_MS) — only where
+    // "next" would show them (the button's there), and not once it runs.
+    if (e.key === 'ArrowRight' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      const btn = document.getElementById('host-bar-answers-timer');
+      if (btn && !btn.classList.contains('is-running') && !moving && !e.repeat)
+        roomMove(btn.dataset.room, 'answers-countdown');
+      return;
+    }
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const click = (id) => {
       const btn = document.getElementById(id);
@@ -619,6 +633,59 @@ if (document.getElementById('host-bar')) {
       );
       if (!e.repeat && openBtn) openBtn.click();
     }
+  });
+}
+
+// Bottom bar, before the stage's answers: the countdown's timer button —
+// off → on for this stage; on, or while it runs (its seconds shown), → off,
+// which stops it. The seconds tick here, from when the server says it ends
+// (the page's own render on load, then its pushes); a push of a change made
+// elsewhere (another tab, Shift+→, the countdown over and the answers up)
+// brings the page up to date.
+let answersCountdownEndsAt = null;
+{
+  const btn = document.getElementById('host-bar-answers-timer');
+  if (btn && btn.dataset.remainingMs)
+    answersCountdownEndsAt = Date.now() + Number(btn.dataset.remainingMs);
+}
+
+function tickAnswersCountdown() {
+  const count = document.querySelector('#host-bar-answers-timer .answers-timer-count');
+  if (!count || answersCountdownEndsAt == null) return;
+  const text = String(Math.max(0, Math.ceil((answersCountdownEndsAt - Date.now()) / 1000)));
+  if (count.textContent !== text) count.textContent = text;
+}
+setInterval(tickAnswersCountdown, 200);
+
+onClick('#host-bar-answers-timer', async (btn) => {
+  const on = !(btn.dataset.on === 'true' || btn.classList.contains('is-running'));
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/host/room/${btn.dataset.room}/answers-timer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on })
+    });
+    if (res.ok) await refreshRoom();
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+if (document.getElementById('host-bar') && document.getElementById('team-status')) {
+  getHostSocket().on('answers-countdown', async ({ on, remainingMs, moved }) => {
+    answersCountdownEndsAt = remainingMs == null ? null : Date.now() + remainingMs;
+    const btn = document.getElementById('host-bar-answers-timer');
+    const shown = btn
+      ? { on: btn.dataset.on === 'true', running: btn.classList.contains('is-running') }
+      : null;
+    if (moved || (shown && (shown.on !== on || shown.running !== (remainingMs != null)))) {
+      await refreshRoom();
+      // The answers just went up on their own: as after a move from here,
+      // "Rodyti taškus" waits a moment.
+      if (moved) startCooldown();
+    }
+    tickAnswersCountdown();
   });
 }
 
@@ -714,7 +781,8 @@ if (teamStatusEl) {
   }
 
   // Per team, what its row last showed (as a string) and the row's elements
-  // (with its answers under it, if open) — pushes and the 5s ageing mostly
+  // (with its answers under it: all of them if open, else the last
+  // question's) — pushes and the 5s ageing mostly
   // bring the same again, so only a row that would look different is built
   // anew, and the list's DOM is only touched when anything changed.
   const rowCache = new Map();
@@ -722,7 +790,8 @@ if (teamStatusEl) {
   function rowKey(team, status, hasAnswers, open) {
     return JSON.stringify([
       team.name, status, team.answer, team.offline && paperEditable && team.paperPoints,
-      team.adjustment, team.penalty, hasAnswers, open, open && team.answers
+      team.adjustment, team.penalty, hasAnswers, open,
+      hasAnswers && (open ? team.answers : team.answers[team.answers.length - 1])
     ]);
   }
 
@@ -781,11 +850,13 @@ if (teamStatusEl) {
     row.appendChild(adjustControls(team));
     if (team.penalty != null) row.appendChild(penaltyControls(team));
     row.appendChild(removeButton(team));
-    return open ? [row, answersPanel(team.answers)] : [row];
+    if (!hasAnswers) return [row];
+    return [row, answersPanel(open ? team.answers : team.answers.slice(-1), open)];
   }
 
   // The chevron before a phone team's name, as on the editor's stages: opens
-  // the team's answers under its row (closing any other team's). As with the
+  // all the team's answers under its row, not just the last question's
+  // (closing any other team's). As with the
   // seasons in the team history, the row stays where it is on screen while
   // the one open before shuts, then the page glides up until its top border
   // is at the very top of the screen — following it
@@ -812,10 +883,11 @@ if (teamStatusEl) {
   // A team's answers to the stage's questions shown so far: each question,
   // its right answer and the team's — in green while it counts, red while
   // it doesn't, greyed out with nothing typed — and the same for the extra
-  // answer, in purple.
-  function answersPanel(answers) {
+  // answer, in purple. Shut, only the last question's, compact: the
+  // question on one line, the right answer and the team's side by side.
+  function answersPanel(answers, open) {
     const panel = document.createElement('div');
-    panel.className = 'team-answers-panel';
+    panel.className = `team-answers-panel${open ? '' : ' is-collapsed'}`;
     const line = (cls, label, value) => {
       const p = document.createElement('p');
       p.className = `team-answers-line ${cls}`;
@@ -848,17 +920,27 @@ if (teamStatusEl) {
       const q = document.createElement('p');
       q.className = 'team-answers-question';
       q.textContent = `${a.number}. ${a.question}`;
+      q.title = q.textContent;
+      // The right answer and the team's, as a pair (side by side when shut).
+      const pair = (...lines) => {
+        const div = document.createElement('div');
+        div.className = 'team-answers-pair';
+        div.append(...lines);
+        return div;
+      };
       item.append(
         q,
-        line('', 'Teisingas:', a.correctAnswer || '—'),
-        line('', 'Komandos:', given(a.given, a.correct,
-          a.lockedPoints != null ? `(užrakinta už ${a.lockedPoints} tšk.)` : ''))
+        pair(
+          line('', 'Teisingas:', a.correctAnswer || '—'),
+          line('', 'Komandos:', given(a.given, a.correct,
+            a.lockedPoints != null ? `(užrakinta už ${a.lockedPoints} tšk.)` : ''))
+        )
       );
       if (a.bonus) {
-        item.append(
+        item.append(pair(
           line('is-bonus', 'Papildomas:', a.bonus.correctAnswer || '—'),
           line('is-bonus', 'Komandos:', given(a.bonus.given, a.bonus.correct))
-        );
+        ));
       }
       panel.appendChild(item);
     });

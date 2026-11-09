@@ -589,6 +589,54 @@ body:has(#host-bar.is-collapsed) {
   color: v.$color-on-accent;
 }
 
+// The countdown to the stage's answers, joined onto the main button's left
+// end as one split button — no gap (the bar's 8px taken back), a thin line
+// between: the struck-through timer, faint, while off; the timer on a
+// deeper shade (pressed in) while on; its seconds on that shade while it
+// runs. Greyed out along with the main button during its wait (host.js).
+#host-bar #host-bar-answers-timer + #next-btn {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+#host-bar-answers-timer {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 44px;
+  margin-right: -8px;
+  padding: 0;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  background: v.$color-action;
+  color: v.$color-on-action;
+  border: 1px solid transparent;
+  border-right-color: color-mix(in srgb, v.$color-on-action 40%, transparent);
+  border-radius: v.$radius-sm 0 0 v.$radius-sm;
+  cursor: pointer;
+
+  @include v.hover-only {
+    filter: brightness(0.9);
+  }
+
+  &:not(.is-on) .icon {
+    opacity: 0.55;
+  }
+
+  &.is-on {
+    background: color-mix(in srgb, v.$color-action 78%, #000);
+  }
+}
+
+.answers-timer-count {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 // The view screen's text size: − 100% + (_text-scale.ejs).
 .text-scale {
   display: flex;
@@ -2927,12 +2975,45 @@ input[type='checkbox'] {
   overflow-wrap: anywhere;
 }
 
-// The expanded team's answers to the stage's questions shown so far.
+// The expanded team's answers to the stage's questions shown so far — or,
+// shut, just the last one's (is-collapsed), so the latest is always there
+// under the team: the bottom card stays put, opening only adds the earlier
+// ones above it.
 .team-answers-panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding-bottom: 12px;
+
+  &.is-collapsed {
+    padding-bottom: 8px; // like the row's own, above it
+
+    // One line, cut short (in full in its tooltip) — the lines spaced as
+    // when open.
+    .team-answers-question {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    // The right answer and the team's side by side, wrapping under each
+    // other only when they don't fit.
+    .team-answers-pair {
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 4px 24px;
+    }
+
+    .team-answers-label {
+      min-width: 0;
+    }
+  }
+}
+
+.team-answers-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .team-answers-item {

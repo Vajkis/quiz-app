@@ -1012,6 +1012,56 @@ body.has-game-bg .leaderboard-title {
   margin-top: 16px;
 }
 
+.answers-countdown {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 140px;
+  padding: 12px 20px 14px;
+  background: var(--color-card);
+  border-radius: 8px;
+  box-shadow: var(--shadow-card);
+  color: var(--color-danger);
+}
+.answers-countdown[hidden] {
+  display: none;
+}
+
+.answers-countdown-label {
+  font-size: calc(18px * var(--text-scale, 1));
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.answers-countdown-seconds {
+  font-size: calc(64px * var(--text-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.answers-countdown-bar {
+  align-self: stretch;
+  height: 6px;
+  margin-top: 6px;
+  background: var(--color-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.answers-countdown-fill {
+  height: 100%;
+  background: var(--color-danger);
+  border-radius: 999px;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
 body {
   --bar-space: 64px;
   padding-bottom: calc(var(--bar-space) + 8px);

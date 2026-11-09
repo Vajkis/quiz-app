@@ -587,6 +587,42 @@ socket.on('stage-answers', (review) => {
   updateNowPlayingIcons();
 });
 
+// The host's countdown to the stage's answers: the seconds left, big, in
+// red, and a strip under them filling up until it's out. Kept from where the
+// server says it ends, so a page opened (or reconnected) halfway joins in
+// at the right point; gone as soon as it's over or stopped.
+const countdownEl = document.getElementById('answers-countdown');
+const countdownSecondsEl = document.getElementById('answers-countdown-seconds');
+const countdownFillEl = document.getElementById('answers-countdown-fill');
+let countdownEndsAt = null;
+let countdownDuration = 0;
+let countdownFrame = null;
+
+function drawCountdown() {
+  countdownFrame = null;
+  if (countdownEndsAt == null) return;
+  const left = Math.max(0, countdownEndsAt - Date.now());
+  const seconds = Math.ceil(left / 1000);
+  const text = String(seconds);
+  if (countdownSecondsEl.textContent !== text) countdownSecondsEl.textContent = text;
+  countdownFillEl.style.transform = `scaleX(${countdownDuration ? 1 - left / countdownDuration : 1})`;
+  if (left > 0) countdownFrame = requestAnimationFrame(drawCountdown);
+}
+
+socket.on('answers-countdown', ({ remainingMs, durationMs }) => {
+  if (countdownFrame) cancelAnimationFrame(countdownFrame);
+  countdownFrame = null;
+  if (remainingMs == null) {
+    countdownEndsAt = null;
+    countdownEl.hidden = true;
+    return;
+  }
+  countdownEndsAt = Date.now() + remainingMs;
+  countdownDuration = durationMs;
+  countdownEl.hidden = false;
+  drawCountdown();
+});
+
 socket.on('leaderboard', ({ rows, final, stageName, seasonId, penalties }) => {
   hideAll(`leaderboard-${final ? 'final' : stageName}-${seasonId || ''}-${penalties ? 'penalties' : ''}`);
   leaderboardEl.hidden = false;

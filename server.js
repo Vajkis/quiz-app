@@ -2084,7 +2084,13 @@ function renderHostRoom(req, res, roomId) {
     shownQuestionCount: room.questionHistory.length,
     hasMore,
     hasPrevious,
-    hasForward
+    hasForward,
+    // The countdown before the stage's answers (see ANSWERS_COUNTDOWN_MS):
+    // its button only while "next" would show them.
+    answersStep: onStageAnswersStep(room),
+    answersTimerOn: answersTimerOn(room),
+    answersCountdownMs: answersCountdownLeft(room),
+    answersCountdownSeconds: Math.round(ANSWERS_COUNTDOWN_MS / 1000)
   });
 }
 
@@ -2695,10 +2701,114 @@ app.post('/api/host/room/:roomId/text-scale', (req, res) => {
   res.json({ scale: room.textScale, min: TEXT_SCALE_MIN, max: TEXT_SCALE_MAX });
 });
 
+// The stage's answers after a countdown, for the teams to finish writing:
+// the bar's timer button (off at every stage's start — on only for the
+// stage it was switched on in) makes "Rodyti etapo atsakymus" start it
+// instead of showing them, and Shift+→ starts it straight away. It runs
+// here, so the view screen and every host tab count down the same, and the
+// answers go up when it's out even with no host page open. "Next" while it
+// runs shows them at once; any other move, or the timer switched off,
+// stops it.
+const ANSWERS_COUNTDOWN_MS = 20000;
+
+function answersTimerOn(room) {
+  return room.answersTimerStage === room.stageIndex;
+}
+
+// Whether "next" would show the stage's answers now: the stage's last
+// question shown, and the one on screen has nothing more of its own to
+// show (its question after a picture shown first, a hint).
+function onStageAnswersStep(room) {
+  if (room.phase !== 'question') return false;
+  const stage = currentStage(room);
+  if (!stage || room.questionHistory.length < stage.questions.length) return false;
+  const entry = room.questionHistory[room.questionIndex];
+  if (!entry || entry.pictureOnly) return false;
+  return !(entry.type === 'hints' && entry.revealedHints < entry.hints.length);
+}
+
+function answersCountdownLeft(room) {
+  return room.answersCountdown
+    ? Math.max(0, room.answersCountdown.endsAt - Date.now())
+    : null;
+}
+
+// To the view screen (the room's channel — phones ignore it) and the host
+// tabs; `moved` when the countdown itself just showed the answers.
+function emitAnswersCountdown(roomId, moved) {
+  const room = rooms[roomId];
+  io.to(roomId)
+    .to(hostWatchChannel(roomId))
+    .emit('answers-countdown', {
+      on: answersTimerOn(room),
+      remainingMs: answersCountdownLeft(room),
+      durationMs: ANSWERS_COUNTDOWN_MS,
+      moved: !!moved
+    });
+}
+
+function stopAnswersCountdown(room, roomId) {
+  if (!room.answersCountdown) return;
+  clearTimeout(room.answersCountdown.timer);
+  room.answersCountdown = null;
+  emitAnswersCountdown(roomId);
+}
+
+function startAnswersCountdown(room, roomId) {
+  room.answersTimerStage = room.stageIndex;
+  if (room.answersCountdown) return;
+  const timer = setTimeout(() => {
+    if (rooms[roomId] !== room || room.answersCountdown?.timer !== timer) return;
+    room.answersCountdown = null;
+    const moved = onStageAnswersStep(room);
+    if (moved) showStageAnswers(room, roomId);
+    console.log(`[room] ${roomId}: answers countdown over${moved ? ', stage answers shown' : ''}`);
+    emitAnswersCountdown(roomId, moved);
+    if (moved) emitTeamStatus(roomId);
+  }, ANSWERS_COUNTDOWN_MS);
+  room.answersCountdown = { endsAt: Date.now() + ANSWERS_COUNTDOWN_MS, timer };
+  console.log(`[room] ${roomId}: answers countdown started`);
+}
+
+// Past the stage's last question: its answers, with every team's.
+function showStageAnswers(room, roomId) {
+  finalizeEntry(room, room.questionIndex);
+  room.phase = 'stage-answers';
+  room.stageReview = buildStageReview(room);
+  io.to(roomId).emit('stage-answers', room.stageReview);
+}
+
+// The bar's timer button: on / off for this stage (off stops a countdown).
+app.post('/api/host/room/:roomId/answers-timer', (req, res) => {
+  const roomId = req.params.roomId;
+  const room = rooms[roomId];
+  if (!room) return res.status(404).json({ error: 'Kambarys nerastas' });
+  const on = req.body.on === true;
+  room.answersTimerStage = on ? room.stageIndex : null;
+  if (!on) stopAnswersCountdown(room, roomId);
+  emitAnswersCountdown(roomId);
+  res.json({ on });
+});
+
+// Shift+→: the countdown started now (and the timer on for the stage).
+app.post('/api/host/room/:roomId/answers-countdown', (req, res) => {
+  const roomId = req.params.roomId;
+  const room = rooms[roomId];
+  if (!room) return res.status(404).json({ error: 'Kambarys nerastas' });
+  if (!onStageAnswersStep(room))
+    return res
+      .status(400)
+      .json({ error: 'Laikmatį galima paleisti tik prieš etapo atsakymus' });
+  startAnswersCountdown(room, roomId);
+  emitAnswersCountdown(roomId);
+  res.json({ remainingMs: answersCountdownLeft(room) });
+});
+
 app.post('/api/host/room/:roomId/goto', (req, res) => {
   const roomId = req.params.roomId;
   const room = rooms[roomId];
   if (!room) return res.status(404).json({ error: 'Kambarys nerastas' });
+  stopAnswersCountdown(room, roomId);
   if (room.phase !== 'question')
     return res
       .status(400)
@@ -2722,6 +2832,7 @@ app.post('/api/host/room/:roomId/prev', (req, res) => {
   const roomId = req.params.roomId;
   const room = rooms[roomId];
   if (!room) return res.status(404).json({ error: 'Kambarys nerastas' });
+  stopAnswersCountdown(room, roomId);
   // Before the game's first questions, the opening slides can be walked
   // back through too — the first stage's title to the rules (if any) to the
   // game's name — and forward again with "next". Never back into an earlier
@@ -2770,6 +2881,15 @@ app.post('/api/host/room/:roomId/next', (req, res) => {
   res.on('finish', () => {
     if (rooms[roomId]) emitTeamStatus(roomId);
   });
+
+  // Before the stage's answers with the timer on: the countdown first —
+  // pressed again while it runs, they're shown at once.
+  if (room.answersCountdown) stopAnswersCountdown(room, roomId);
+  else if (answersTimerOn(room) && onStageAnswersStep(room)) {
+    startAnswersCountdown(room, roomId);
+    emitAnswersCountdown(roomId);
+    return res.json({ phase: 'question', remainingMs: answersCountdownLeft(room) });
+  }
 
   // The rules get their own slide after the game's name, if it has any.
   if (room.phase === 'game-intro' && game.rules && game.rules.length) {
@@ -2828,10 +2948,7 @@ app.post('/api/host/room/:roomId/next', (req, res) => {
     if (navigateTo(room, roomId, room.questionHistory.length))
       return res.json({ phase: 'question' });
 
-    finalizeEntry(room, room.questionIndex);
-    room.phase = 'stage-answers';
-    room.stageReview = buildStageReview(room);
-    io.to(roomId).emit('stage-answers', room.stageReview);
+    showStageAnswers(room, roomId);
     return res.json({ phase: 'stage-answers' });
   }
 
@@ -3095,6 +3212,7 @@ app.delete('/api/host/room/:roomId', (req, res) => {
   if (!rooms[roomId])
     return res.status(404).json({ error: 'Kambarys nerastas' });
   io.to(roomId).emit('room-closed');
+  if (rooms[roomId].answersCountdown) clearTimeout(rooms[roomId].answersCountdown.timer);
   delete rooms[roomId];
   res.json({ ok: true });
 });
@@ -3296,6 +3414,13 @@ io.on('connection', (socket) => {
     }
     // The view screen's text size (players' phones ignore it).
     if (!teamId) socket.emit('text-scale', { scale: textScalePercent(room) });
+    // And a countdown to the stage's answers already running.
+    if (!teamId && room.answersCountdown)
+      socket.emit('answers-countdown', {
+        on: answersTimerOn(room),
+        remainingMs: answersCountdownLeft(room),
+        durationMs: ANSWERS_COUNTDOWN_MS
+      });
     if (teamId) {
       socket.emit('internet-warning', { enabled: room.internetWarning });
       emitTeamStatus(roomId);
@@ -3311,6 +3436,11 @@ io.on('connection', (socket) => {
     socket.join(hostWatchChannel(roomId));
     socket.emit('team-status', teamStatusPayload(roomId));
     socket.emit('internet-warning', { enabled: rooms[roomId].internetWarning });
+    socket.emit('answers-countdown', {
+      on: answersTimerOn(rooms[roomId]),
+      remainingMs: answersCountdownLeft(rooms[roomId]),
+      durationMs: ANSWERS_COUNTDOWN_MS
+    });
   });
 
   // Each player's phone periodically tries to reach an outside site; with

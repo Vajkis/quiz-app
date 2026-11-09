@@ -750,3 +750,58 @@ body.has-game-bg {
 #dashboard-error ~ #room-list {
   margin-top: 16px;
 }
+
+// The host's countdown to the stage's answers, in the top right corner —
+// over a fullscreen picture too: "Atsakymai po", the seconds big, a strip
+// filling up under them (view.js) — both in red. Its text scales with the
+// rest of the screen.
+.answers-countdown {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 140px;
+  padding: 12px 20px 14px;
+  background: v.$color-card;
+  border-radius: v.$radius;
+  box-shadow: v.$shadow-card;
+  color: v.$color-danger;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.answers-countdown-label {
+  font-size: v.text(18px);
+  font-weight: 600;
+  color: v.$color-muted;
+}
+
+.answers-countdown-seconds {
+  font-size: v.text(64px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.answers-countdown-bar {
+  align-self: stretch;
+  height: 6px;
+  margin-top: 6px;
+  background: v.$color-border;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.answers-countdown-fill {
+  height: 100%;
+  background: v.$color-danger;
+  border-radius: 999px;
+  transform: scaleX(0);
+  transform-origin: left;
+}

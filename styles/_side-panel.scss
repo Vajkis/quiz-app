@@ -74,13 +74,12 @@ body.has-side-panel {
   // Scrolls (wheel, touch) but draws no scrollbar — one would eat most of
   // the collapsed panel's 52px.
   scrollbar-width: none;
+  // Scrolling to the menu's end doesn't carry on into the page behind it.
+  overscroll-behavior: contain;
 
   &::-webkit-scrollbar {
     display: none;
   }
-
-  // Scrolling to the menu's end doesn't carry on into the page behind it.
-  overscroll-behavior: contain;
 
   @include side-panel-desktop {
     width: $side-panel-width;
@@ -306,6 +305,19 @@ body.has-side-panel {
     position: fixed;
     right: 16px;
     bottom: 16px;
+    z-index: 95;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border: none;
+    border-radius: 50%;
+    background: v.$color-primary;
+    color: v.$color-on-accent;
+    font-size: 22px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
 
     // Above a room's bottom bar, and riding along with it: slid down as far
     // as the bar when it collapses (back in the corner), at the bar's pace,
@@ -323,20 +335,6 @@ body.has-side-panel {
       transform: translateY(var(--bar-drag));
       transition: none;
     }
-
-    z-index: 95;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 52px;
-    height: 52px;
-    border: none;
-    border-radius: 50%;
-    background: v.$color-primary;
-    color: v.$color-on-accent;
-    font-size: 22px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-    cursor: pointer;
   }
 }
 

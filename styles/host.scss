@@ -637,6 +637,36 @@ body:has(#host-bar.is-collapsed) {
   font-variant-numeric: tabular-nums;
 }
 
+// The questions' own timers: auto-advance off — the icon faint, as the
+// answers timer's while off; on — filled like a pressed button. Wider while
+// a timer runs, its seconds after the icon.
+#host-bar-auto-advance {
+  width: auto;
+  min-width: 44px;
+  padding: 0 10px;
+  gap: 6px;
+
+  &:not(.is-on) .icon {
+    opacity: 0.55;
+  }
+
+  &.is-on {
+    background: v.$color-primary;
+    border-color: v.$color-primary;
+    color: v.$color-on-accent;
+  }
+}
+
+.step-timer-count {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+
+  &:empty {
+    display: none;
+  }
+}
+
 // The view screen's text size: − 100% + (_text-scale.ejs).
 .text-scale {
   display: flex;
@@ -1677,6 +1707,7 @@ select option {
 .hints-section,
 .text-answers-section,
 .ordered-answers-toggle,
+.point-each-toggle,
 .img-hidden-toggle,
 .bonus-fields {
   &[hidden] {
@@ -1712,6 +1743,7 @@ select option {
 }
 
 .ordered-answers-toggle,
+.point-each-toggle,
 .img-hidden-toggle {
   display: flex;
   align-items: center;
@@ -1985,6 +2017,32 @@ input[type='checkbox'] {
 .hints-answer-input {
   display: block;
   margin-top: 8px;
+}
+
+// A timer's seconds (game-editor-core.js): the question's own, right under
+// its text, and the picture shown first hiding itself — right under its
+// tick, as the picture's other choices. Like the fields around them, the
+// gap goes under them.
+.timer-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  cursor: pointer;
+
+  &[hidden] {
+    display: none;
+  }
+
+  input {
+    width: 72px;
+    padding: 7px;
+    font-size: 14px;
+    border: 1px solid v.$color-border;
+    border-radius: v.$radius-sm;
+  }
 }
 
 // The extra answer, under the main one.
@@ -2763,6 +2821,28 @@ input[type='checkbox'] {
   }
 }
 
+// A question worth a point for each right answer: each answer with its own
+// ✓ / ✗ pair, the team's name (and points) at the top.
+.typed-answer-row.is-point-each {
+  align-items: flex-start;
+
+  .point-each-points {
+    display: block;
+    font-style: normal;
+  }
+}
+
+.typed-answer-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.typed-answer-field-text {
+  flex: 1;
+  min-width: 0;
+}
+
 // A picked option's result — right or wrong as it is, so just shown.
 .typed-answer-status {
   flex: 0 0 88px;
@@ -3059,11 +3139,15 @@ input[type='checkbox'] {
 .team-answers-given {
   font-weight: 700;
 
-  &.is-correct {
+  // The whole answer, or each field of one with several (host.js) — what
+  // joins those stays in the text's colour.
+  &.is-correct,
+  .is-correct {
     color: v.$color-success;
   }
 
-  &.is-wrong {
+  &.is-wrong,
+  .is-wrong {
     color: v.$color-danger;
   }
 

@@ -1,2 +1,3 @@
-<%# A typed-answer question with several answers: whether their order counts — for the host, while showing it and while marking answers. %>
+<%# A typed-answer question with several answers: whether their order counts, and whether each right one is worth a point — for the host, while showing it and while marking answers. %>
 <p class="question-type-label order-label<%= ordered ? ' is-ordered' : '' %>"><% if (ordered) { %><%- icon('arrow-down') %> Eilės tvarka svarbi<% } else { %>Eilės tvarka nesvarbi<% } %></p>
+<p class="question-type-label"><% if (locals.pointEach) { %>Po 1 tašką už kiekvieną teisingą atsakymą<% } else { %>1 taškas, tik jei teisingi visi<% } %></p>

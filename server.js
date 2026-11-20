@@ -147,7 +147,8 @@ function saveSettings(settings) {
 
 // A question's kind: 'choice' (options, one correct), 'text' (one option
 // or several — answers players type in, all of them right for the point;
-// ordered: in that order), 'yesno' (fixed Taip / Ne, answer
+// ordered: in that order; pointEach: instead a point for each right one),
+// 'yesno' (fixed Taip / Ne, answer
 // 'yes' or 'no'), 'chain' (several clues, each with its own typed answer,
 // in order), or 'hints' (several hints, shown one at a time, and one typed
 // answer — see hintPoints). Games saved before there was a type field are
@@ -180,7 +181,7 @@ const YES_NO_OPTIONS = [
 // [{ id?, type, question, img, audio, audioStart, audioEnd, bonus?: {
 // question, answer }, and by type: options: [{ id?, text, img }]
 // (choice/text, with ordered?: true on a text one whose answers go in
-// order), answer: 'yes'|'no' (yesno), hints: [string], hintImgs?:
+// order, pointEach?: true on one worth a point per right answer), answer: 'yes'|'no' (yesno), hints: [string], hintImgs?:
 // [string] (each hint's picture, '' for a text one) and answer: string,
 // with no audio and its img always hidden (hints) or links: [{ clue, img?, answer }]
 // (chain) }] }] }) into the games.json shape. The first option in the array
@@ -206,6 +207,15 @@ function normalizeRules(rules) {
 // changing them later doesn't touch games already made.
 function loadDefaultRules() {
   return normalizeRules(loadSettings().defaultRules);
+}
+
+// A timer's length in whole seconds (1 s to an hour), or null for none.
+// Mirrors game-shared.js.
+function timerSeconds(value) {
+  const seconds = Math.round(Number(value));
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(seconds, 3600)
+    : null;
 }
 
 function normalizeGamePayload(body) {
@@ -322,6 +332,8 @@ function normalizeGamePayload(body) {
         });
         if (type === 'text' && authored.length > 1 && q.ordered)
           question.ordered = true;
+        if (type === 'text' && authored.length > 1 && q.pointEach)
+          question.pointEach = true;
       } else if (type === 'yesno') {
         if (q.answer !== 'yes' && q.answer !== 'no')
           return {
@@ -400,6 +412,13 @@ function normalizeGamePayload(body) {
       if (imgFirst) question.imgFirst = true;
       if (img && ((q.imgHidden && !imgFirst) || type === 'hints'))
         question.imgHidden = true;
+      // Timers, in seconds (see startStepTimer): the picture shown first
+      // hiding itself, and the question — a hints question's each hint —
+      // moving on.
+      const imgFirstTimer = imgFirst ? timerSeconds(q.imgFirstTimer) : null;
+      if (imgFirstTimer) question.imgFirstTimer = imgFirstTimer;
+      const timer = timerSeconds(q.timer);
+      if (timer) question.timer = timer;
       // A hints question has no music.
       const audio = type === 'hints' ? '' : (q.audio || '').trim();
       if (audio) {
@@ -565,6 +584,7 @@ function publicQuestion(room, index = room.questionIndex) {
     textAnswer: entry.textAnswer,
     answerCount: entry.answerCount,
     ordered: entry.ordered,
+    pointEach: entry.pointEach,
     clues: entry.clues,
     clueImgs: entry.clueImgs,
     ...hintsProgress(entry),
@@ -628,6 +648,11 @@ function answersForReview(room) {
         if (entry.type === 'text' && entry.answerCount > 1) {
           row.links = mySelectionFor(entry, teamId).map((s) => s.trim());
           row.ordered = entry.ordered;
+          // A point for each right answer: each one marked on its own.
+          if (entry.pointEach) {
+            row.linkCorrect = mainMarks(entry, teamId);
+            row.points = mainPoints(entry, teamId);
+          }
         } else if (entry.type === 'chain') {
           row.links = entry.clues.map((_, i) =>
             Array.isArray(selected) && typeof selected[i] === 'string'
@@ -648,6 +673,7 @@ function answersForReview(room) {
       type: entry.type,
       answerCount: entry.answerCount || 0,
       ordered: !!entry.ordered,
+      pointEach: !!entry.pointEach,
       mainEditable,
       hasBonus,
       bonusQuestion: entry.bonusQuestion,
@@ -1036,11 +1062,14 @@ function createHistoryEntry(q) {
     type,
     options,
     textAnswer: type === 'text',
-    // Typed-answer: every answer to type (one, or several to list), and
-    // whether they have to be in that order. Hints: its one answer.
+    // Typed-answer: every answer to type (one, or several to list), whether
+    // they have to be in that order, and whether each right one is worth a
+    // point (otherwise only all of them right are, together). Hints: its
+    // one answer.
     correctTexts: type === 'text' ? q.options.map((o) => o.text) : null,
     answerCount: type === 'text' ? q.options.length : 0,
     ordered: type === 'text' && !!q.ordered,
+    pointEach: type === 'text' && q.options.length > 1 && !!q.pointEach,
     correctText: type === 'hints' ? q.answer : null,
     answer: q.answer,
     clues: type === 'chain' ? q.links.map((l) => l.clue) : null,
@@ -1079,7 +1108,8 @@ function createHistoryEntry(q) {
     bonusSelections: {},
     // Typed-answer and chain only: the host's manual correct/incorrect call
     // per team (from the stage-answers review), overriding the automatic
-    // match. bonusOverrides is the same for the extra answer.
+    // match — on a point-each question, an array of calls, one per typed
+    // answer. bonusOverrides is the same for the extra answer.
     textOverrides: {},
     bonusOverrides: {},
     finalized: false,
@@ -1155,11 +1185,53 @@ function textAnswersMatch(entry, selected) {
   });
 }
 
+// A point-each question's typed answers, each right or wrong on its own —
+// in order, each against the answer in its place; otherwise each against
+// one of the answers no earlier typed one took.
+function textAnswerMarks(entry, selected) {
+  const typed = Array.from({ length: entry.answerCount }, (_, i) =>
+    Array.isArray(selected) ? selected[i] : undefined
+  );
+  if (entry.ordered)
+    return typed.map((t, i) => typedMatches(t, entry.correctTexts[i]));
+  const unused = entry.correctTexts.slice();
+  return typed.map((t) => {
+    const i = unused.findIndex((answer) => typedMatches(t, answer));
+    if (i < 0) return false;
+    unused.splice(i, 1);
+    return true;
+  });
+}
+
+// A point-each question's typed answers, each right or wrong: the host's
+// calls if they made any, otherwise the automatic match.
+function mainMarks(entry, teamId) {
+  const override = entry.textOverrides[teamId];
+  if (Array.isArray(override))
+    return Array.from({ length: entry.answerCount }, (_, i) => !!override[i]);
+  if (typeof override === 'boolean')
+    return Array(entry.answerCount).fill(override);
+  return textAnswerMarks(entry, entry.selections[teamId]);
+}
+
+// What a team's main answer is worth: a point for each right answer on a
+// point-each question, the points a hints answer was locked in for (see
+// hintPoints), otherwise 1 when it's right.
+function mainPoints(entry, teamId) {
+  if (entry.pointEach) return mainMarks(entry, teamId).filter(Boolean).length;
+  if (!isMainCorrect(entry, teamId)) return 0;
+  return entry.type === 'hints' && teamId in entry.locks
+    ? entry.locks[teamId]
+    : 1;
+}
+
 // Whether a team's main answer counts: the right option, or — typed in —
 // the host's call if they made one, otherwise the automatic match (for a
-// chain, every clue's answer has to match).
+// chain, every clue's answer has to match; on a point-each question, every
+// answer has to be right).
 function isMainCorrect(entry, teamId) {
   const selected = entry.selections[teamId];
+  if (entry.pointEach) return mainMarks(entry, teamId).every(Boolean);
   if (isTypedType(entry.type)) {
     if (teamId in entry.textOverrides) return entry.textOverrides[teamId];
     if (entry.type === 'text') return textAnswersMatch(entry, selected);
@@ -1183,8 +1255,9 @@ function isBonusCorrect(entry, teamId) {
 
 // Scores whoever answered the question, using the last pick each team sent:
 // 1 point for a right main answer (see isMainCorrect) — on a hints question,
-// the points it was locked in for (see hintPoints) — plus 1 for a right
-// extra answer on top of it, 0 otherwise. Records what was awarded per team
+// the points it was locked in for (see hintPoints), on a point-each one a
+// point for each right answer (see mainPoints) — plus 1 for a right extra
+// answer on top of a main answer right in full, 0 otherwise. Records what was awarded per team
 // so unfinalizeEntry can reverse it exactly if the host steps back to this
 // question.
 function finalizeEntry(room, index) {
@@ -1200,10 +1273,10 @@ function finalizeEntry(room, index) {
     ...Object.keys(entry.bonusOverrides)
   ]);
   teamIds.forEach((teamId) => {
-    if (!isMainCorrect(entry, teamId)) return;
-    const main =
-      entry.type === 'hints' && teamId in entry.locks ? entry.locks[teamId] : 1;
-    const points = main + (isBonusCorrect(entry, teamId) ? 1 : 0);
+    const main = mainPoints(entry, teamId);
+    if (!main) return;
+    const bonus = isMainCorrect(entry, teamId) && isBonusCorrect(entry, teamId);
+    const points = main + (bonus ? 1 : 0);
     awarded[teamId] = points;
     room.scores[teamId] = (room.scores[teamId] || 0) + points;
   });
@@ -1349,6 +1422,29 @@ function givenAnswerText(entry, teamId) {
   return fields.map((s) => s || '—').join(joiner);
 }
 
+// A team's answer with several fields (a chain's, or a typed-answer
+// question's with several answers), for the host's team list: each field's
+// text and whether it's right on its own — the host's call on the whole
+// answer counts for every field, a point-each question's calls one by one —
+// and what joins them. Null with one field, or nothing typed at all.
+function givenAnswerParts(entry, teamId) {
+  const selection = mySelectionFor(entry, teamId);
+  if (!Array.isArray(selection)) return null;
+  const fields = selection.map((s) => s.trim());
+  if (!fields.some(Boolean)) return null;
+  const override = entry.textOverrides[teamId];
+  const marks =
+    entry.type === 'text'
+      ? mainMarks(entry, teamId)
+      : typeof override === 'boolean'
+        ? fields.map(() => override)
+        : fields.map((s, i) => typedMatches(s, entry.correctLinks[i]));
+  return {
+    joiner: entry.type === 'chain' || entry.ordered ? ' → ' : ', ',
+    fields: fields.map((text, i) => ({ text, correct: !!marks[i] }))
+  };
+}
+
 // Host-only, for the team list's expanded team: every question of the stage
 // shown so far, its right answer and this team's — and whether that counts
 // right now (the host's call on it included) — plus the same for the extra
@@ -1370,8 +1466,15 @@ function teamAnswersFor(room, teamId) {
       question: questionTitle(q),
       correctAnswer: correctAnswerFor(q, entry).correctAnswer,
       given: givenAnswerText(entry, teamId),
-      correct: isMainCorrect(entry, teamId),
+      givenParts: givenAnswerParts(entry, teamId),
+      // A point-each question's answer counts with any of it right.
+      correct: entry.pointEach
+        ? mainPoints(entry, teamId) > 0
+        : isMainCorrect(entry, teamId),
       lockedPoints: teamId in entry.locks ? entry.locks[teamId] : null,
+      // A point-each question's: how many points of how many.
+      points: entry.pointEach ? mainPoints(entry, teamId) : null,
+      answerCount: entry.answerCount,
       bonus:
         bonusGiven != null
           ? {
@@ -2042,6 +2145,7 @@ function renderHostRoom(req, res, roomId) {
       ? currentEntry.answerCount || 0
       : 0,
     currentQuestionOrdered: currentEntry ? !!currentEntry.ordered : false,
+    currentQuestionPointEach: currentEntry ? !!currentEntry.pointEach : false,
     currentQuestionLinks:
       currentQuestion && currentQuestion.links
         ? currentQuestion.links.map((l) => ({
@@ -2090,7 +2194,14 @@ function renderHostRoom(req, res, roomId) {
     answersStep: onStageAnswersStep(room),
     answersTimerOn: answersTimerOn(room),
     answersCountdownMs: answersCountdownLeft(room),
-    answersCountdownSeconds: Math.round(ANSWERS_COUNTDOWN_MS / 1000)
+    answersCountdownSeconds: Math.round(ANSWERS_COUNTDOWN_MS / 1000),
+    // The questions' own timers (see startStepTimer): the auto-advance
+    // button only in a game that has any, with the one running now.
+    gameHasTimers: games[room.gameId].stages.some((s) =>
+      s.questions.some((q) => q.timer || q.imgFirstTimer)
+    ),
+    autoAdvance: !!room.autoAdvance,
+    stepTimerMs: stepTimerLeft(room)
   });
 }
 
@@ -2634,7 +2745,7 @@ app.post('/api/host/room/:roomId/typed-answer', (req, res) => {
     return res
       .status(400)
       .json({ error: 'Vertinti galima tik rodant etapo atsakymus' });
-  const { index, teamId, correct } = req.body || {};
+  const { index, teamId, correct, field } = req.body || {};
   const part = (req.body && req.body.part) || 'main';
   const entry = Number.isInteger(index) && room.questionHistory[index];
   const markable =
@@ -2655,7 +2766,21 @@ app.post('/api/host/room/:roomId/typed-answer', (req, res) => {
   )
     return res.status(400).json({ error: 'Atsakymas nerastas' });
 
+  // A point-each question's answers are marked one at a time (field: the
+  // typed answer's place).
+  const oneField =
+    part === 'main' &&
+    entry.pointEach &&
+    Number.isInteger(field) &&
+    field >= 0 &&
+    field < entry.answerCount;
   updateEntry(room, index, () => {
+    if (oneField) {
+      const marks = mainMarks(entry, teamId);
+      marks[field] = !!correct;
+      entry.textOverrides[teamId] = marks;
+      return;
+    }
     const overrides =
       part === 'bonus' ? entry.bonusOverrides : entry.textOverrides;
     overrides[teamId] = !!correct;
@@ -2665,7 +2790,10 @@ app.post('/api/host/room/:roomId/typed-answer', (req, res) => {
     correct:
       part === 'bonus'
         ? isBonusCorrect(entry, teamId)
-        : isMainCorrect(entry, teamId)
+        : oneField
+          ? mainMarks(entry, teamId)[field]
+          : isMainCorrect(entry, teamId),
+    points: part === 'main' ? mainPoints(entry, teamId) : null
   });
 });
 
@@ -2778,6 +2906,85 @@ function showStageAnswers(room, roomId) {
   io.to(roomId).emit('stage-answers', room.stageReview);
 }
 
+// A question's own timers, set in the editor (in seconds): a picture shown
+// first hiding itself (imgFirstTimer), and the question moving on (timer) —
+// a hints question's runs for each hint. One starts as its step is reached
+// by moving forward ("next", or the timer before it) — never by stepping
+// back to a question — and any move stops it. When it's out, the room moves
+// on as "next" would (see advanceQuestion), but only with the host's
+// auto-advance switched on (the bar's button — off in every new room);
+// otherwise it's just gone, and the host moves on when they choose. It runs
+// here, like the answers countdown, so every screen counts down the same.
+function stepTimerSeconds(room) {
+  if (room.phase !== 'question') return null;
+  const stage = currentStage(room);
+  const q = stage && stage.questions[room.questionIndex];
+  const entry = room.questionHistory[room.questionIndex];
+  if (!q || !entry) return null;
+  return (entry.pictureOnly ? q.imgFirstTimer : q.timer) || null;
+}
+
+function stepTimerLeft(room) {
+  return room.stepTimer
+    ? Math.max(0, room.stepTimer.endsAt - Date.now())
+    : null;
+}
+
+// To the view screen and the host tabs, as the answers countdown;
+// `moved` when the timer itself just moved the room on.
+function stepTimerPayload(room, moved) {
+  return {
+    autoAdvance: !!room.autoAdvance,
+    remainingMs: stepTimerLeft(room),
+    durationMs: room.stepTimer ? room.stepTimer.durationMs : null,
+    moved: !!moved
+  };
+}
+
+function emitStepTimer(roomId, moved) {
+  io.to(roomId)
+    .to(hostWatchChannel(roomId))
+    .emit('step-timer', stepTimerPayload(rooms[roomId], moved));
+}
+
+function stopStepTimer(room, roomId) {
+  if (!room.stepTimer) return;
+  clearTimeout(room.stepTimer.timer);
+  room.stepTimer = null;
+  emitStepTimer(roomId);
+}
+
+function startStepTimer(room, roomId) {
+  if (room.stepTimer) clearTimeout(room.stepTimer.timer);
+  room.stepTimer = null;
+  const seconds = stepTimerSeconds(room);
+  if (!seconds) return;
+  const durationMs = seconds * 1000;
+  const timer = setTimeout(() => {
+    if (rooms[roomId] !== room || room.stepTimer?.timer !== timer) return;
+    room.stepTimer = null;
+    const moved = !!room.autoAdvance && room.phase === 'question';
+    if (moved) advanceQuestion(room, roomId);
+    console.log(`[room] ${roomId}: question timer over${moved ? ', moved on' : ''}`);
+    emitStepTimer(roomId, moved);
+    if (moved) emitTeamStatus(roomId);
+  }, durationMs);
+  room.stepTimer = { endsAt: Date.now() + durationMs, durationMs, timer };
+  emitStepTimer(roomId);
+}
+
+// The bar's auto-advance button: whether a question's timer, once out,
+// moves the room on by itself (on), or is just gone (off).
+app.post('/api/host/room/:roomId/auto-advance', (req, res) => {
+  const roomId = req.params.roomId;
+  const room = rooms[roomId];
+  if (!room) return res.status(404).json({ error: 'Kambarys nerastas' });
+  room.autoAdvance = req.body.on === true;
+  console.log(`[room] ${roomId}: auto-advance ${room.autoAdvance ? 'on' : 'off'}`);
+  emitStepTimer(roomId);
+  res.json({ on: room.autoAdvance });
+});
+
 // The bar's timer button: on / off for this stage (off stops a countdown).
 app.post('/api/host/room/:roomId/answers-timer', (req, res) => {
   const roomId = req.params.roomId;
@@ -2799,6 +3006,8 @@ app.post('/api/host/room/:roomId/answers-countdown', (req, res) => {
     return res
       .status(400)
       .json({ error: 'Laikmatį galima paleisti tik prieš etapo atsakymus' });
+  // The countdown to the answers takes over from the question's own timer.
+  stopStepTimer(room, roomId);
   startAnswersCountdown(room, roomId);
   emitAnswersCountdown(roomId);
   res.json({ remainingMs: answersCountdownLeft(room) });
@@ -2813,6 +3022,7 @@ app.post('/api/host/room/:roomId/goto', (req, res) => {
     return res
       .status(400)
       .json({ error: 'Pereiti galima tik klausimų rodymo metu' });
+  if (req.body.index !== room.questionIndex) stopStepTimer(room, roomId);
   const { index } = req.body;
   if (
     !Number.isInteger(index) ||
@@ -2833,6 +3043,7 @@ app.post('/api/host/room/:roomId/prev', (req, res) => {
   const room = rooms[roomId];
   if (!room) return res.status(404).json({ error: 'Kambarys nerastas' });
   stopAnswersCountdown(room, roomId);
+  stopStepTimer(room, roomId);
   // Before the game's first questions, the opening slides can be walked
   // back through too — the first stage's title to the rules (if any) to the
   // game's name — and forward again with "next". Never back into an earlier
@@ -2881,6 +3092,8 @@ app.post('/api/host/room/:roomId/next', (req, res) => {
   res.on('finish', () => {
     if (rooms[roomId]) emitTeamStatus(roomId);
   });
+  // The step on screen is left: its timer's done with.
+  stopStepTimer(room, roomId);
 
   // Before the stage's answers with the timer on: the countdown first —
   // pressed again while it runs, they're shown at once.
@@ -2910,47 +3123,8 @@ app.post('/api/host/room/:roomId/next', (req, res) => {
     return res.json({ phase: 'stage-intro' });
   }
 
-  if (room.phase === 'question') {
-    const entry = room.questionHistory[room.questionIndex];
-    // A picture shown first: the question comes next.
-    if (entry && entry.pictureOnly) {
-      entry.pictureOnly = false;
-      broadcastQuestionShown(room, roomId);
-      return res.json({ phase: 'question' });
-    }
-    // A hints question shows its hints one by one before moving on.
-    if (
-      entry &&
-      entry.type === 'hints' &&
-      entry.revealedHints < entry.hints.length
-    ) {
-      entry.revealedHints++;
-      broadcastHints(room, roomId, room.questionIndex);
-      // A new hint: every team says again whether it's ready for the next one.
-      Object.keys(entry.ready).forEach((teamId) => {
-        delete entry.ready[teamId];
-        sendReady(roomId, room.questionIndex, teamId, false);
-      });
-      // A locked-in answer can't be taken back any more (see lockUndoable),
-      // and with the last one shown, locking in is worth no more than not
-      // doing it (see hintPoints), so the phones drop their lock button.
-      const last = entry.revealedHints === entry.hints.length;
-      for (const [, socket] of io.sockets.sockets) {
-        if (socket.data.roomId === roomId && socket.data.teamId)
-          socket.emit('hint-shown', { index: room.questionIndex, last });
-      }
-      emitTeamStatus(roomId);
-      return res.json({ phase: 'question' });
-    }
-    // Otherwise on to a new question — after the furthest one shown, even
-    // while the host is back on an earlier one — or, past the stage's last,
-    // to its answers.
-    if (navigateTo(room, roomId, room.questionHistory.length))
-      return res.json({ phase: 'question' });
-
-    showStageAnswers(room, roomId);
-    return res.json({ phase: 'stage-answers' });
-  }
+  if (room.phase === 'question')
+    return res.json({ phase: advanceQuestion(room, roomId) });
 
   if (room.phase === 'stage-answers') {
     recordStage(room);
@@ -2995,11 +3169,51 @@ app.post('/api/host/room/:roomId/next', (req, res) => {
   if (room.phase === 'stage-intro') {
     room.phase = 'question';
     navigateTo(room, roomId, 0);
+    startStepTimer(room, roomId);
     return res.json({ phase: 'question' });
   }
 
   res.status(400).json({ error: 'Žaidimas jau baigtas' });
 });
+
+// "Next" while a question is up (the host's, or a timer's — see
+// startStepTimer): the question after a picture shown first, a hints
+// question's next hint, a new question — after the furthest one shown, even
+// while the host is back on an earlier one — or, past the stage's last, its
+// answers. Starts the new step's timer, if it has one. Returns the phase.
+function advanceQuestion(room, roomId) {
+  const entry = room.questionHistory[room.questionIndex];
+  if (entry && entry.pictureOnly) {
+    entry.pictureOnly = false;
+    broadcastQuestionShown(room, roomId);
+  } else if (
+    entry &&
+    entry.type === 'hints' &&
+    entry.revealedHints < entry.hints.length
+  ) {
+    entry.revealedHints++;
+    broadcastHints(room, roomId, room.questionIndex);
+    // A new hint: every team says again whether it's ready for the next one.
+    Object.keys(entry.ready).forEach((teamId) => {
+      delete entry.ready[teamId];
+      sendReady(roomId, room.questionIndex, teamId, false);
+    });
+    // A locked-in answer can't be taken back any more (see lockUndoable),
+    // and with the last one shown, locking in is worth no more than not
+    // doing it (see hintPoints), so the phones drop their lock button.
+    const last = entry.revealedHints === entry.hints.length;
+    for (const [, socket] of io.sockets.sockets) {
+      if (socket.data.roomId === roomId && socket.data.teamId)
+        socket.emit('hint-shown', { index: room.questionIndex, last });
+    }
+    emitTeamStatus(roomId);
+  } else if (!navigateTo(room, roomId, room.questionHistory.length)) {
+    showStageAnswers(room, roomId);
+    return 'stage-answers';
+  }
+  startStepTimer(room, roomId);
+  return 'question';
+}
 
 // The "turn off mobile data" overlay on players' phones — off by default,
 // switched off/on by the host at any point (e.g. while testing with phones
@@ -3213,6 +3427,7 @@ app.delete('/api/host/room/:roomId', (req, res) => {
     return res.status(404).json({ error: 'Kambarys nerastas' });
   io.to(roomId).emit('room-closed');
   if (rooms[roomId].answersCountdown) clearTimeout(rooms[roomId].answersCountdown.timer);
+  if (rooms[roomId].stepTimer) clearTimeout(rooms[roomId].stepTimer.timer);
   delete rooms[roomId];
   res.json({ ok: true });
 });
@@ -3414,13 +3629,16 @@ io.on('connection', (socket) => {
     }
     // The view screen's text size (players' phones ignore it).
     if (!teamId) socket.emit('text-scale', { scale: textScalePercent(room) });
-    // And a countdown to the stage's answers already running.
+    // And a countdown to the stage's answers, or a question's timer,
+    // already running.
     if (!teamId && room.answersCountdown)
       socket.emit('answers-countdown', {
         on: answersTimerOn(room),
         remainingMs: answersCountdownLeft(room),
         durationMs: ANSWERS_COUNTDOWN_MS
       });
+    if (!teamId && room.stepTimer)
+      socket.emit('step-timer', stepTimerPayload(room));
     if (teamId) {
       socket.emit('internet-warning', { enabled: room.internetWarning });
       emitTeamStatus(roomId);
@@ -3441,6 +3659,7 @@ io.on('connection', (socket) => {
       remainingMs: answersCountdownLeft(rooms[roomId]),
       durationMs: ANSWERS_COUNTDOWN_MS
     });
+    socket.emit('step-timer', stepTimerPayload(rooms[roomId]));
   });
 
   // Each player's phone periodically tries to reach an outside site; with

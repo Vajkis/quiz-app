@@ -58,7 +58,7 @@
         <div class="question typed-answers">
           <p><%= q.number %>. <%= q.question %></p>
           <% if (review.answerCount > 1) { %>
-            <%- include('_order-label', { ordered: review.ordered }) %>
+            <%- include('_order-label', { ordered: review.ordered, pointEach: review.pointEach }) %>
           <% } %>
           <p class="correct-answer"><%= q.correctAnswer %></p>
           <% if (review.hasBonus) { %>
@@ -73,13 +73,26 @@
           %>
             <% if (i > 0) { %><hr class="section-divider"><% } %>
             <div class="typed-answer-team-block">
-              <div class="typed-answer-row"
+              <div class="typed-answer-row<%= a.linkCorrect ? ' is-point-each' : '' %>"
                 data-room="<%= roomId %>"
                 data-index="<%= q.number - 1 %>"
                 data-team="<%= a.teamId %>"
                 data-part="main">
-                <span class="typed-answer-team"><%= a.teamName %></span>
-                <% if (a.links) { %>
+                <span class="typed-answer-team"><%= a.teamName %><% if (a.linkCorrect) { %> <span class="hint-lock-note point-each-points"><%= a.points %> tšk.</span><% } %></span>
+                <% if (a.linkCorrect) { %>
+                  <%# A point for each right answer: each one marked on its own. %>
+                  <ol class="typed-answer-text typed-answer-links">
+                    <% a.links.forEach(function(link, li) { %>
+                      <li class="<%= link ? '' : 'is-empty' %>">
+                        <div class="typed-answer-field" data-field="<%= li %>">
+                          <span class="typed-answer-field-text"><%= link || '(neįrašė)' %></span>
+                          <button type="button" class="typed-answer-btn correct-btn<%= a.linkCorrect[li] ? ' active' : '' %>" data-correct="true" title="Teisinga"><%- icon('check') %></button>
+                          <button type="button" class="typed-answer-btn wrong-btn<%= a.linkCorrect[li] ? '' : ' active' %>" data-correct="false" title="Neteisinga"><%- icon('close') %></button>
+                        </div>
+                      </li>
+                    <% }); %>
+                  </ol>
+                <% } else if (a.links) { %>
                   <ol class="typed-answer-text typed-answer-links">
                     <% a.links.forEach(function(link) { %>
                       <li class="<%= link ? '' : 'is-empty' %>"><%= link || '(neįrašė)' %></li>
@@ -88,7 +101,9 @@
                 <% } else { %>
                   <span class="typed-answer-text<%= answered ? '' : ' is-empty' %>"><%= a.typed || (review.mainEditable ? '(neįrašė)' : '(nepasirinko)') %><% if (review.type === 'hints') { %> <span class="hint-lock-note"><% if (a.lockedPoints != null) { %><%- icon('lock') %> <%= a.lockedPoints %> tšk.<% } else { %>neužrakinta · 1 tšk.<% } %></span><% } %></span>
                 <% } %>
-                <% if (review.mainEditable) { %>
+                <% if (a.linkCorrect) { %>
+                  <%# Marked one answer at a time, above. %>
+                <% } else if (review.mainEditable) { %>
                   <button type="button" class="typed-answer-btn correct-btn<%= a.mainCorrect ? ' active' : '' %>" data-correct="true" title="Teisinga"><%- icon('check') %></button>
                   <button type="button" class="typed-answer-btn wrong-btn<%= a.mainCorrect ? '' : ' active' %>" data-correct="false" title="Neteisinga"><%- icon('close') %></button>
                 <% } else { %>

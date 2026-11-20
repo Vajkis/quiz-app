@@ -689,6 +689,58 @@ if (document.getElementById('host-bar') && document.getElementById('team-status'
   });
 }
 
+// Bottom bar: the questions' own timers (set in the editor) — the button
+// switches whether one, once out, moves on by itself, and shows the seconds
+// left of the one running now, ticking from when the server says it ends
+// (the page's own render on load, then its pushes). A push of the timer
+// having moved the room on, or of the button switched in another tab,
+// brings the page up to date.
+let stepTimerEndsAt = null;
+{
+  const btn = document.getElementById('host-bar-auto-advance');
+  if (btn && btn.dataset.remainingMs)
+    stepTimerEndsAt = Date.now() + Number(btn.dataset.remainingMs);
+}
+
+function tickStepTimer() {
+  const count = document.querySelector('#host-bar-auto-advance .step-timer-count');
+  if (!count) return;
+  const text =
+    stepTimerEndsAt == null
+      ? ''
+      : String(Math.max(0, Math.ceil((stepTimerEndsAt - Date.now()) / 1000)));
+  if (count.textContent !== text) count.textContent = text;
+}
+setInterval(tickStepTimer, 200);
+
+onClick('#host-bar-auto-advance', async (btn) => {
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/host/room/${btn.dataset.room}/auto-advance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on: btn.dataset.on !== 'true' })
+    });
+    if (res.ok) await refreshRoom();
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+if (document.getElementById('host-bar') && document.getElementById('team-status')) {
+  getHostSocket().on('step-timer', async ({ autoAdvance, remainingMs, moved }) => {
+    stepTimerEndsAt = remainingMs == null ? null : Date.now() + remainingMs;
+    const btn = document.getElementById('host-bar-auto-advance');
+    if (moved || (btn && (btn.dataset.on === 'true') !== autoAdvance)) {
+      await refreshRoom();
+      // Moved on by itself: as after a move from here, the main button
+      // waits a moment.
+      if (moved) startCooldown();
+    }
+    tickStepTimer();
+  });
+}
+
 // Bottom bar: − / + for the view screen's text size (this page stays as
 // it is). The server clamps it to 25%–500%; the buttons go grey at the ends.
 onClick('.text-scale-btn', async (btn) => {
@@ -710,10 +762,13 @@ onClick('.text-scale-btn', async (btn) => {
 // Stage answers: mark a team's typed answer (or chain, or extra answer —
 // the row's data-part) right (✓) or wrong (✗) — the active one is pre-set
 // from the automatic match, and the server re-scores the question at once.
+// A question worth a point for each right answer has a ✓ / ✗ pair for each
+// (its data-field), and the team's points beside its name.
 onClick('.typed-answer-btn', async (btn) => {
   if (btn.classList.contains('active')) return;
   const row = btn.closest('.typed-answer-row');
-  const buttons = row.querySelectorAll('.typed-answer-btn');
+  const field = btn.closest('.typed-answer-field');
+  const buttons = (field || row).querySelectorAll('.typed-answer-btn');
   buttons.forEach((b) => (b.disabled = true));
   try {
     const res = await fetch(`/api/host/room/${row.dataset.room}/typed-answer`, {
@@ -723,14 +778,17 @@ onClick('.typed-answer-btn', async (btn) => {
         index: Number(row.dataset.index),
         teamId: row.dataset.team,
         part: row.dataset.part,
+        field: field ? Number(field.dataset.field) : undefined,
         correct: btn.dataset.correct === 'true'
       })
     });
     if (res.ok) {
-      const { correct } = await res.json();
+      const { correct, points } = await res.json();
       buttons.forEach((b) =>
         b.classList.toggle('active', (b.dataset.correct === 'true') === correct)
       );
+      const pointsNote = row.querySelector('.point-each-points');
+      if (pointsNote && points != null) pointsNote.textContent = `${points} tšk.`;
     }
   } finally {
     buttons.forEach((b) => (b.disabled = false));
@@ -897,15 +955,28 @@ if (teamStatusEl) {
       p.append(l, value);
       return p;
     };
-    const given = (text, correct, note) => {
+    // An answer with several fields (parts) is coloured field by field —
+    // each right or wrong on its own — rather than as a whole.
+    const given = (text, correct, note, parts) => {
       const span = document.createElement('span');
       if (!text && !correct) {
         span.className = 'team-answers-given is-empty';
         span.textContent = 'Neatsakyta';
         return span;
       }
-      span.className = `team-answers-given ${correct ? 'is-correct' : 'is-wrong'}`;
-      span.textContent = text || '—';
+      if (parts) {
+        span.className = 'team-answers-given';
+        parts.fields.forEach((field, i) => {
+          if (i) span.append(parts.joiner);
+          const part = document.createElement('span');
+          part.className = field.correct ? 'is-correct' : 'is-wrong';
+          part.textContent = field.text || '—';
+          span.append(part);
+        });
+      } else {
+        span.className = `team-answers-given ${correct ? 'is-correct' : 'is-wrong'}`;
+        span.textContent = text || '—';
+      }
       if (note) {
         const n = document.createElement('span');
         n.className = 'team-answers-note';
@@ -933,7 +1004,12 @@ if (teamStatusEl) {
         pair(
           line('', 'Teisingas:', a.correctAnswer || '—'),
           line('', 'Komandos:', given(a.given, a.correct,
-            a.lockedPoints != null ? `(užrakinta už ${a.lockedPoints} tšk.)` : ''))
+            a.lockedPoints != null
+              ? `(užrakinta už ${a.lockedPoints} tšk.)`
+              : a.points != null
+                ? `(${a.points} iš ${a.answerCount} tšk.)`
+                : '',
+            a.givenParts))
         )
       );
       if (a.bonus) {

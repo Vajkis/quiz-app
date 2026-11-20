@@ -236,10 +236,20 @@
         <button type="button" class="remove-question-btn" title="Pašalinti klausimą">${icon('close')}</button>
       </div>
       <input type="text" class="question-text-input" placeholder="Klausimo tekstas">
+      <label class="timer-field question-timer">
+        ${icon('timer')} <span class="question-timer-label">Laikmatis</span>
+        <input type="number" min="1" step="1" class="question-timer-input" placeholder="–">
+        s (nebūtina)
+      </label>
       <input type="text" class="question-img-input" placeholder="Klausimo nuotraukos URL (nebūtina)">
       <label class="img-hidden-toggle" hidden>
         <input type="checkbox" class="question-img-first-input">
         Pirma rodoma tik nuotrauka, paskui – klausimas (nuotrauka tada paslepiama)
+      </label>
+      <label class="timer-field img-first-timer" hidden title="Pasibaigus laikui nuotrauka paslepiama ir parodomas klausimas – jei vedėjas įjungė automatinį perėjimą">
+        ${icon('timer')} Nuotrauka pasislėps po
+        <input type="number" min="1" step="1" class="img-first-timer-input" placeholder="–">
+        s (nebūtina)
       </label>
       <label class="img-hidden-toggle" hidden>
         <input type="checkbox" class="question-img-hidden-input">
@@ -277,6 +287,10 @@
         <label class="ordered-answers-toggle">
           <input type="checkbox" class="ordered-answers-input">
           Atsakymų tvarka turi sutapti
+        </label>
+        <label class="point-each-toggle">
+          <input type="checkbox" class="point-each-input">
+          Po 1 tašką už kiekvieną teisingą atsakymą
         </label>
       </div>
       <div class="yesno-section">
@@ -350,6 +364,15 @@
       imgFirstInput.disabled = hints;
       imgHiddenInput.checked = imgHiddenChoice;
       imgFirstInput.checked = imgFirstChoice;
+      syncImgFirstTimer();
+    }
+    // A picture shown first can hide itself after a while — its seconds
+    // field only with that ticked (and a picture to show).
+    const imgFirstTimer = card.querySelector('.img-first-timer');
+    card.querySelector('.img-first-timer-input').value =
+      (question && question.imgFirstTimer) || '';
+    function syncImgFirstTimer() {
+      imgFirstTimer.hidden = !(imgFirstInput.checked && imgInput.value.trim());
     }
     function syncQuestionImage() {
       const url = imgInput.value.trim();
@@ -357,6 +380,7 @@
       imgThumbWrap.hidden = !thumbShown(imgThumb, src);
       imgHiddenToggle.hidden = !url;
       imgFirstToggle.hidden = !url;
+      syncImgFirstTimer();
       if (src && imgThumb.getAttribute('src') !== src) imgThumb.src = src;
     }
     syncQuestionImage();
@@ -490,6 +514,10 @@
         );
     });
     orderedInput.checked = !!(question && question.ordered);
+    // Or a point for each right answer, instead of one for all of them.
+    card.querySelector('.point-each-input').checked = !!(
+      question && question.pointEach
+    );
     card.querySelector('.add-text-answer-btn').addEventListener('click', () => {
       textAnswersContainer.appendChild(createTextAnswerRow(''));
     });
@@ -534,6 +562,14 @@
     card.querySelector('.hints-answer-input').value =
       question && question.type === 'hints' ? question.answer || '' : '';
 
+    // The question's own timer: when it's out, on to the next question (or
+    // the stage's answers after the last one) — a hints question's runs for
+    // each hint, the next one shown when it's out. Only if the host let it
+    // move on by itself, though; otherwise it's just gone.
+    const questionTimerLabel = card.querySelector('.question-timer-label');
+    card.querySelector('.question-timer-input').value =
+      (question && question.timer) || '';
+
     // Extra answer: hidden behind its "+" button until added.
     const bonusFields = card.querySelector('.bonus-fields');
     const addBonusBtn = card.querySelector('.add-bonus-btn');
@@ -567,7 +603,7 @@
     const hint = card.querySelector('.correct-answer-hint');
     const HINTS = {
       choice: '[check] Pirmas variantas = teisingas atsakymas',
-      text: '[edit] Žaidėjai įves atsakymą patys — įrašyk teisingą atsakymą. Jei reikia ką nors išvardinti, pridėk kelis atsakymus — taškas skiriamas, tik jei teisingi visi.',
+      text: '[edit] Žaidėjai įves atsakymą patys — įrašyk teisingą atsakymą. Jei reikia ką nors išvardinti, pridėk kelis atsakymus — taškas skiriamas, tik jei teisingi visi (arba po tašką už kiekvieną, jei tai pažymėta).',
       yesno: '[check] Pažymėk teisingą atsakymą',
       chain:
         '[edit] Kiekviena užuomina turi savo atsakymą, kuris nuo ankstesnio skiriasi viena raide — žaidėjai juos įrašys eilės tvarka. Taškas skiriamas, tik jei teisingi visi. Vietoj užuominos teksto gali būti nuotrauka.',
@@ -593,9 +629,11 @@
 
       card.querySelector('.options-section').hidden = !minRows;
       card.querySelector('.text-answers-section').hidden = type !== 'text';
-      // The order only matters with more than one answer.
-      card.querySelector('.ordered-answers-toggle').hidden =
-        textAnswersContainer.children.length < 2;
+      // The order, and a point for each, only matter with more than one
+      // answer.
+      const oneAnswer = textAnswersContainer.children.length < 2;
+      card.querySelector('.ordered-answers-toggle').hidden = oneAnswer;
+      card.querySelector('.point-each-toggle').hidden = oneAnswer;
       card.querySelector('.yesno-section').hidden = type !== 'yesno';
       card.querySelector('.chain-section').hidden = type !== 'chain';
       card.querySelector('.hints-section').hidden = type !== 'hints';
@@ -603,6 +641,12 @@
       // what's on screen with it are its hints.
       card.querySelector('.question-audio-fields').hidden = type === 'hints';
       syncImgHidden();
+      questionTimerLabel.textContent =
+        type === 'hints' ? 'Laikmatis kiekvienai užuominai' : 'Laikmatis klausimui';
+      questionTimerLabel.parentElement.title =
+        type === 'hints'
+          ? 'Pasibaigus laikui parodoma kita užuomina, po paskutinės – kitas klausimas arba etapo atsakymai – jei vedėjas įjungė automatinį perėjimą'
+          : 'Pasibaigus laikui parodomas kitas klausimas arba, po paskutinio, etapo atsakymai – jei vedėjas įjungė automatinį perėjimą';
       // "[check] text": the icon, then the text.
       const [, hintIcon, hintText] = HINTS[type].match(/^\[([\w-]+)\] (.*)$/);
       hint.innerHTML = `${icon(hintIcon)} `;
@@ -1114,6 +1158,8 @@
           img: qEl.querySelector('.question-img-input').value.trim(),
           imgHidden: qEl.querySelector('.question-img-hidden-input').checked,
           imgFirst: qEl.querySelector('.question-img-first-input').checked,
+          imgFirstTimer: qEl.querySelector('.img-first-timer-input').value.trim(),
+          timer: qEl.querySelector('.question-timer-input').value.trim(),
           audio: qEl.querySelector('.question-audio-input').value.trim(),
           audioStart: qEl.querySelector('.audio-start-input').value.trim(),
           audioEnd: qEl.querySelector('.audio-end-input').value.trim()
@@ -1137,6 +1183,7 @@
             })
           );
           out.ordered = qEl.querySelector('.ordered-answers-input').checked;
+          out.pointEach = qEl.querySelector('.point-each-input').checked;
         } else if (type === 'yesno') {
           out.answer = qEl.dataset.yesNo || '';
         } else if (type === 'hints') {

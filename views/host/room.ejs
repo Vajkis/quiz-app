@@ -31,7 +31,7 @@
       <% if (currentQuestionType === 'text') { %>
         <% if (currentQuestionAnswerCount > 1) { %>
           <p class="question-type-label">Įvedami atsakymai: <%= currentQuestionAnswerCount %></p>
-          <%- include('_order-label', { ordered: currentQuestionOrdered }) %>
+          <%- include('_order-label', { ordered: currentQuestionOrdered, pointEach: currentQuestionPointEach }) %>
         <% } else { %>
           <p class="question-type-label">Įvedamas atsakymas (be variantų)</p>
         <% } %>
@@ -119,6 +119,15 @@
       <button id="next-btn" data-room="<%= roomId %>"<%= locals.cooldown ? ' data-cooldown' : '' %>><%= currentQuestionPictureOnly ? 'Rodyti klausimą' : currentQuestionHints && revealedHints < currentQuestionHints.length ? 'Kita užuomina' : hasMore ? 'Kitas klausimas' : answersCountdownMs != null ? 'Rodyti atsakymus dabar' : answersTimerOn ? `Atsakymai po ${answersCountdownSeconds} s` : 'Rodyti etapo atsakymus' %><% if (currentQuestionPictureOnly || (currentQuestionHints && revealedHints < currentQuestionHints.length) || hasMore) { %> <%- icon('arrow-right') %><% } %></button>
     </div>
     <div class="host-bar-end">
+      <% if (gameHasTimers) { %>
+        <%# The questions' own timers: whether one, once out, moves on by itself (on) or is just gone (off, as in every new room) — with the seconds of the one running now (host.js). %>
+        <% const autoTitle = autoAdvance ? 'Automatinis perėjimas įjungtas: pasibaigus laikmačiui pereinama toliau' : 'Automatinis perėjimas išjungtas: pasibaigus laikmačiui niekur nepereinama'; %>
+        <button type="button" id="host-bar-auto-advance" class="host-bar-btn<%= autoAdvance ? ' is-on' : '' %>"
+          data-room="<%= roomId %>" data-on="<%= autoAdvance %>"<% if (stepTimerMs != null) { %> data-remaining-ms="<%= stepTimerMs %>"<% } %>
+          aria-pressed="<%= autoAdvance %>" title="<%= autoTitle %>" aria-label="<%= autoTitle %>">
+          <%- icon('skip-forward') %><span class="step-timer-count"><%= stepTimerMs != null ? Math.ceil(stepTimerMs / 1000) : '' %></span>
+        </button>
+      <% } %>
       <%- include('_text-scale', { roomId }) %>
     </div>
   </nav>

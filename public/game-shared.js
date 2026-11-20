@@ -18,7 +18,8 @@
 
   // A question's kind: 'choice' (options, the first correct), 'text' (one
   // option or several — answers players type in, all of them right for the
-  // point; ordered: in that order), 'yesno' (fixed Taip / Ne,
+  // point; ordered: in that order; pointEach: instead a point for each right
+  // one), 'yesno' (fixed Taip / Ne,
   // answer 'yes' or 'no'), or 'chain' (several clues, each with its own typed
   // answer, in order), or 'hints' (several hints, shown one at a time, and
   // one typed answer — the fewer hints shown when a team locks it in, the
@@ -51,13 +52,22 @@
     return { question, answer };
   }
 
+  // A timer's length in whole seconds (1 s to an hour), or null for none.
+  function timerSeconds(value) {
+    const seconds = Math.round(Number(value));
+    return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 3600) : null;
+  }
+
   // Validates and tidies an editor form submission into the portable game
   // format: { name, rules?: [string], stages: [{ name, questions: [{ type, question, img?,
   // imgHidden?: true (the picture kept off the big screen until the host
   // puts it up full screen) or instead imgFirst?: true (the picture shown on
-  // its own first, then the question with it hidden the same way), audio?, audioStart?, audioEnd?, bonus?: { question, answer }, and by
+  // its own first, then the question with it hidden the same way; with
+  // imgFirstTimer?: seconds, it hides itself), timer?: seconds (the question
+  // — a hints question's each hint — moving on by itself), audio?, audioStart?, audioEnd?, bonus?: { question, answer }, and by
   // type: options: [{ text, img? }] (choice/text, with ordered?: true on a
-  // text one whose answers go in order), answer: 'yes'|'no'
+  // text one whose answers go in order, pointEach?: true on one worth a
+  // point per right answer), answer: 'yes'|'no'
   // (yesno), links: [{ clue, img?, answer }] (chain) or hints: [string],
   // hintImgs?: [string] (each hint's picture, '' for a text one) and
   // answer: string, with no audio and its img always hidden (hints) }] }] }, the first option
@@ -139,6 +149,7 @@
           }
           question.options = options;
           if (type === 'text' && options.length > 1 && q.ordered) question.ordered = true;
+          if (type === 'text' && options.length > 1 && q.pointEach) question.pointEach = true;
         } else if (type === 'yesno') {
           if (q.answer !== 'yes' && q.answer !== 'no') {
             return { error: `Klausimas "${label}": pažymėk teisingą atsakymą – Taip arba Ne` };
@@ -183,6 +194,12 @@
         const imgFirst = !!(img && q.imgFirst && type !== 'hints');
         if (imgFirst) question.imgFirst = true;
         if (img && ((q.imgHidden && !imgFirst) || type === 'hints')) question.imgHidden = true;
+        // Timers, in seconds: the picture shown first hiding itself, and the
+        // question (a hints question's each hint) moving on — see server.js.
+        const imgFirstTimer = imgFirst ? timerSeconds(q.imgFirstTimer) : null;
+        if (imgFirstTimer) question.imgFirstTimer = imgFirstTimer;
+        const timer = timerSeconds(q.timer);
+        if (timer) question.timer = timer;
         // A hints question has no music.
         const audio = type === 'hints' ? '' : (q.audio || '').trim();
         if (audio) {

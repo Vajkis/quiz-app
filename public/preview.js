@@ -201,15 +201,10 @@ function questionTitle(q) {
   return '';
 }
 
-// What a typed-answer question asks for: one answer, or how many to list
-// (and whether in order) — 21 "atsakymą", 2–9 "atsakymus", 10–20 or
-// ending in 0 "atsakymų".
-function typedAnswerPrompt(count, ordered) {
-  if (!count || count < 2) return 'Įrašykite atsakymą';
-  const n = count % 100;
-  const word =
-    n % 10 === 0 || (n >= 10 && n <= 20) ? 'atsakymų' : n % 10 === 1 ? 'atsakymą' : 'atsakymus';
-  return `Įrašykite ${count} ${word}${ordered ? ' eilės tvarka' : ''}`;
+// What a typed-answer question asks for — never how many answers: just to
+// type it in, whether in order, and whether each right one is worth a point.
+function typedAnswerPrompt(ordered, pointEach) {
+  return `Įrašykite atsakymą${ordered ? ' eilės tvarka' : ''}${pointEach ? ', kiekvienas teisingas +1 taškas' : ''}`;
 }
 
 // What's shown (scope): the whole game (kind 'game'), or from the editor
@@ -409,7 +404,7 @@ function showQuestion(screen) {
   if (screen.questionType === 'text') {
     const hint = document.createElement('div');
     hint.className = 'view-text-answer-hint';
-    hint.textContent = typedAnswerPrompt(q.options.length, q.ordered);
+    hint.textContent = typedAnswerPrompt(q.ordered, q.pointEach);
     optionsEl.appendChild(hint);
     return;
   }

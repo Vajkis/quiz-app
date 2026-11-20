@@ -1357,6 +1357,30 @@ body:has(#host-bar.is-collapsed) {
   font-variant-numeric: tabular-nums;
 }
 
+#host-bar-auto-advance {
+  width: auto;
+  min-width: 44px;
+  padding: 0 10px;
+  gap: 6px;
+}
+#host-bar-auto-advance:not(.is-on) .icon {
+  opacity: 0.55;
+}
+#host-bar-auto-advance.is-on {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-accent);
+}
+
+.step-timer-count {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.step-timer-count:empty {
+  display: none;
+}
+
 .text-scale {
   display: flex;
   align-items: center;
@@ -2270,6 +2294,7 @@ select option:checked {
 .hints-section[hidden],
 .text-answers-section[hidden],
 .ordered-answers-toggle[hidden],
+.point-each-toggle[hidden],
 .img-hidden-toggle[hidden],
 .bonus-fields[hidden] {
   display: none;
@@ -2300,6 +2325,7 @@ select option:checked {
 }
 
 .ordered-answers-toggle,
+.point-each-toggle,
 .img-hidden-toggle {
   display: flex;
   align-items: center;
@@ -2520,6 +2546,26 @@ input[type=checkbox]:disabled {
 .hints-answer-input {
   display: block;
   margin-top: 8px;
+}
+
+.timer-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.timer-field[hidden] {
+  display: none;
+}
+.timer-field input {
+  width: 72px;
+  padding: 7px;
+  font-size: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
 }
 
 .bonus-section {
@@ -3217,6 +3263,25 @@ input[type=checkbox]:disabled {
   font-style: italic;
 }
 
+.typed-answer-row.is-point-each {
+  align-items: flex-start;
+}
+.typed-answer-row.is-point-each .point-each-points {
+  display: block;
+  font-style: normal;
+}
+
+.typed-answer-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.typed-answer-field-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .typed-answer-status {
   flex: 0 0 88px;
   text-align: center;
@@ -3463,10 +3528,12 @@ input[type=checkbox]:disabled {
 .team-answers-given {
   font-weight: 700;
 }
-.team-answers-given.is-correct {
+.team-answers-given.is-correct,
+.team-answers-given .is-correct {
   color: var(--color-success);
 }
-.team-answers-given.is-wrong {
+.team-answers-given.is-wrong,
+.team-answers-given .is-wrong {
   color: var(--color-danger);
 }
 .team-answers-given.is-empty {

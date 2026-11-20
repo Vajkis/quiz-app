@@ -238,7 +238,7 @@ function renderQuestion(q) {
   if (q.textAnswer) {
     const hint = document.createElement('div');
     hint.className = 'view-text-answer-hint';
-    hint.textContent = typedAnswerPrompt(q.answerCount, q.ordered);
+    hint.textContent = typedAnswerPrompt(q.ordered, q.pointEach);
     optionsEl.appendChild(hint);
     return;
   }
@@ -372,15 +372,10 @@ function createGridCell(className, { img, text, label }) {
   return div;
 }
 
-// What a typed-answer question asks for: one answer, or how many to list
-// (and whether in order) — 21 "atsakymą", 2–9 "atsakymus", 10–20 or
-// ending in 0 "atsakymų".
-function typedAnswerPrompt(count, ordered) {
-  if (!count || count < 2) return 'Įrašykite atsakymą';
-  const n = count % 100;
-  const word =
-    n % 10 === 0 || (n >= 10 && n <= 20) ? 'atsakymų' : n % 10 === 1 ? 'atsakymą' : 'atsakymus';
-  return `Įrašykite ${count} ${word}${ordered ? ' eilės tvarka' : ''}`;
+// What a typed-answer question asks for — never how many answers: just to
+// type it in, whether in order, and whether each right one is worth a point.
+function typedAnswerPrompt(ordered, pointEach) {
+  return `Įrašykite atsakymą${ordered ? ' eilės tvarka' : ''}${pointEach ? ', kiekvienas teisingas +1 taškas' : ''}`;
 }
 
 // Under the question text, in its box: the extra answer's question (e.g.
@@ -498,14 +493,18 @@ socket.on('audio-state', ({ src, paused, time, volume, clipMode, clipStart, clip
   if (typeof volume === 'number') audioEl.volume = volume;
 
   function applyPlayback() {
+    if (paused) {
+      // Stopped: right where the host's is — at the clip's end, say, the bar
+      // full. Playing here a little behind the host's would otherwise stop
+      // it short (only a bigger gap is caught up with while playing).
+      audioEl.pause();
+      if (typeof time === 'number' && audioEl.currentTime !== time) audioEl.currentTime = time;
+      return;
+    }
     if (typeof time === 'number' && Math.abs(audioEl.currentTime - time) > 0.75) {
       audioEl.currentTime = time;
     }
-    if (paused) {
-      audioEl.pause();
-    } else {
-      audioEl.play().catch(() => {});
-    }
+    audioEl.play().catch(() => {});
   }
 
   cancelPendingPlayback();
@@ -587,41 +586,47 @@ socket.on('stage-answers', (review) => {
   updateNowPlayingIcons();
 });
 
-// The host's countdown to the stage's answers: the seconds left, big, in
-// red, and a strip under them filling up until it's out. Kept from where the
-// server says it ends, so a page opened (or reconnected) halfway joins in
-// at the right point; gone as soon as it's over or stopped.
-const countdownEl = document.getElementById('answers-countdown');
-const countdownSecondsEl = document.getElementById('answers-countdown-seconds');
-const countdownFillEl = document.getElementById('answers-countdown-fill');
-let countdownEndsAt = null;
-let countdownDuration = 0;
-let countdownFrame = null;
+// A countdown box: the seconds left, big, in red, and a strip under them
+// filling up until it's out. Kept from where the server says it ends, so a
+// page opened (or reconnected) halfway joins in at the right point; gone as
+// soon as it's over or stopped. Returns what sets it from a push.
+function countdownBox(el) {
+  const secondsEl = el.querySelector('.answers-countdown-seconds');
+  const fillEl = el.querySelector('.answers-countdown-fill');
+  let endsAt = null;
+  let duration = 0;
+  let frame = null;
 
-function drawCountdown() {
-  countdownFrame = null;
-  if (countdownEndsAt == null) return;
-  const left = Math.max(0, countdownEndsAt - Date.now());
-  const seconds = Math.ceil(left / 1000);
-  const text = String(seconds);
-  if (countdownSecondsEl.textContent !== text) countdownSecondsEl.textContent = text;
-  countdownFillEl.style.transform = `scaleX(${countdownDuration ? 1 - left / countdownDuration : 1})`;
-  if (left > 0) countdownFrame = requestAnimationFrame(drawCountdown);
+  function draw() {
+    frame = null;
+    if (endsAt == null) return;
+    const left = Math.max(0, endsAt - Date.now());
+    const text = String(Math.ceil(left / 1000));
+    if (secondsEl.textContent !== text) secondsEl.textContent = text;
+    fillEl.style.transform = `scaleX(${duration ? 1 - left / duration : 1})`;
+    if (left > 0) frame = requestAnimationFrame(draw);
+  }
+
+  return ({ remainingMs, durationMs }) => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = null;
+    if (remainingMs == null) {
+      endsAt = null;
+      el.hidden = true;
+      return;
+    }
+    endsAt = Date.now() + remainingMs;
+    duration = durationMs;
+    el.hidden = false;
+    draw();
+  };
 }
 
-socket.on('answers-countdown', ({ remainingMs, durationMs }) => {
-  if (countdownFrame) cancelAnimationFrame(countdownFrame);
-  countdownFrame = null;
-  if (remainingMs == null) {
-    countdownEndsAt = null;
-    countdownEl.hidden = true;
-    return;
-  }
-  countdownEndsAt = Date.now() + remainingMs;
-  countdownDuration = durationMs;
-  countdownEl.hidden = false;
-  drawCountdown();
-});
+// The host's countdown to the stage's answers, and a question's own timer
+// (a picture shown first hiding itself, the question or a hint moving on)
+// — shown whether or not it'll move on by itself when it's out.
+socket.on('answers-countdown', countdownBox(document.getElementById('answers-countdown')));
+socket.on('step-timer', countdownBox(document.getElementById('step-countdown')));
 
 socket.on('leaderboard', ({ rows, final, stageName, seasonId, penalties }) => {
   hideAll(`leaderboard-${final ? 'final' : stageName}-${seasonId || ''}-${penalties ? 'penalties' : ''}`);

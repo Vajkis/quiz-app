@@ -33,6 +33,8 @@
       '<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.7 4.7 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20"/>',
     timer: '<circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 2.5M9 2h6M12 2v4"/>',
     'timer-off': '<path d="M18.3 18.9A8 8 0 0 1 7 7.6M10 6.3a8 8 0 0 1 9.6 10.4M9 2h6M12 2v4M2 2l20 20"/>',
+    // ▶| — on to the next step by itself.
+    'skip-forward': '<path d="M5 4.6v14.8a.6.6 0 0 0 .9.5l10.5-7.4a.6.6 0 0 0 0-1L5.9 4.1a.6.6 0 0 0-.9.5zM19 5v14"/>',
     zoom: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
     'arrow-left': '<path d="M19 12H5M12 19l-7-7 7-7"/>',

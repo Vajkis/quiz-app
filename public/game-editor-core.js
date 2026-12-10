@@ -168,6 +168,53 @@
     });
   }
 
+  // The editor's text fields (textarea.grow-input, rows="1"): one line of
+  // text, like an <input>, but growing onto more lines as it wraps instead
+  // of scrolling sideways out of sight — as the players' answer fields do.
+  // Enter adds no line, and a line break pasted in becomes a space. Picture
+  // and music fields stay <input>s: a file name or a link cut off is fine.
+  // Fitted again whenever a field's width changes, which also covers it
+  // being added, shown (another question type, a stage opened) or the
+  // window resized.
+  function fitGrowInput(box) {
+    if (!box.isConnected || !box.getClientRects().length) return;
+    box.style.height = 'auto';
+    box.style.height = box.scrollHeight + box.offsetHeight - box.clientHeight + 'px';
+  }
+
+  const growObserver =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver((entries) => {
+          entries.forEach((entry) => {
+            const width = entry.contentRect.width;
+            // Its own height being set reports again — only a new width counts.
+            if (entry.target.growWidth === width) return;
+            entry.target.growWidth = width;
+            fitGrowInput(entry.target);
+          });
+        })
+      : null;
+
+  function growInputs(root) {
+    root.querySelectorAll('textarea.grow-input').forEach((box) => {
+      if (box.growing) return;
+      box.growing = true;
+      box.addEventListener('input', () => {
+        if (/[\r\n]/.test(box.value)) {
+          const caret = box.selectionStart;
+          box.value = box.value.replace(/\r\n?|\n/g, ' ');
+          box.setSelectionRange(caret, caret);
+        }
+        fitGrowInput(box);
+      });
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') e.preventDefault();
+      });
+      if (growObserver) growObserver.observe(box);
+      else requestAnimationFrame(() => fitGrowInput(box));
+    });
+  }
+
   function createOptionRow(option) {
     const row = document.createElement('div');
     row.className = 'option-row';
@@ -175,7 +222,7 @@
       <div class="option-row-main">
         <span class="option-answer">
           <span class="correct-answer-badge" title="Teisingas atsakymas"><span class="check-icon"></span></span>
-          <input type="text" class="option-text-input" placeholder="Atsakymo variantas">
+          <textarea class="option-text-input grow-input" rows="1" placeholder="Atsakymo variantas"></textarea>
           <span class="option-img-thumb-wrap" hidden><img class="option-img-thumb" alt="Nuotrauka"></span>
         </span>
         <button type="button" class="remove-option-btn" title="Pašalinti variantą">${icon('close')}</button>
@@ -214,6 +261,7 @@
     };
     imgInput.addEventListener('change', row.syncOptionImage);
     followTyping(imgInput, row.syncOptionImage);
+    growInputs(row);
     return row;
   }
 
@@ -241,9 +289,9 @@
           <span class="note-title">${icon('note')} Pastaba – tik užrašams, žaidime nerodoma</span>
           <button type="button" class="remove-note-btn" title="Pašalinti pastabą" aria-label="Pašalinti pastabą">${icon('close')}</button>
         </div>
-        <textarea class="note-input" rows="2" placeholder="Pvz. iš kur klausimas, ką paaiškinti parodžius atsakymą"></textarea>
+        <textarea class="note-input grow-input" rows="1" placeholder="Pvz. iš kur klausimas, ką paaiškinti parodžius atsakymą"></textarea>
       </div>
-      <input type="text" class="question-text-input" placeholder="Klausimo tekstas">
+      <textarea class="question-text-input grow-input" rows="1" placeholder="Klausimo tekstas"></textarea>
       <label class="timer-field question-timer">
         ${icon('timer')} <span class="question-timer-label">Laikmatis</span>
         <input type="number" min="1" step="1" class="question-timer-input" placeholder="–">
@@ -312,7 +360,7 @@
       <div class="hints-section">
         <div class="hints-container"></div>
         <button type="button" class="add-hint-btn secondary-btn">${icon('plus')} Užuomina</button>
-        <input type="text" class="hints-answer-input" placeholder="Teisingas atsakymas">
+        <textarea class="hints-answer-input grow-input" rows="1" placeholder="Teisingas atsakymas"></textarea>
       </div>
       <div class="bonus-section">
         <button type="button" class="add-bonus-btn secondary-btn">${icon('plus')} Papildomas klausimas</button>
@@ -321,8 +369,8 @@
             <span class="bonus-title">Papildomas klausimas: +1 taškas, tik jei pagrindinis teisingas</span>
             <button type="button" class="remove-bonus-btn" title="Pašalinti papildomą atsakymą">${icon('close')}</button>
           </div>
-          <input type="text" class="bonus-question-input" placeholder="Papildomas klausimas, pvz. Atlikėjas (nebūtina)">
-          <input type="text" class="bonus-answer-input" placeholder="Teisingas papildomas atsakymas">
+          <textarea class="bonus-question-input grow-input" rows="1" placeholder="Papildomas klausimas, pvz. Atlikėjas (nebūtina)"></textarea>
+          <textarea class="bonus-answer-input grow-input" rows="1" placeholder="Teisingas papildomas atsakymas"></textarea>
         </div>
       </div>
     `;
@@ -604,26 +652,17 @@
 
     // The host's own note, under the header: hidden until added with the
     // header's note button, which stays marked while there is one. Grows
-    // with its text, like a stage's description.
+    // with its text, like the other text fields (growInputs).
     const noteFields = card.querySelector('.note-fields');
     const noteInput = card.querySelector('.note-input');
     const addNoteBtn = card.querySelector('.add-note-btn');
-    const fitNote = () => {
-      if (noteFields.hidden) return;
-      noteInput.style.height = 'auto';
-      const border = noteInput.offsetHeight - noteInput.clientHeight;
-      noteInput.style.height = noteInput.scrollHeight + border + 'px';
-    };
     function showNote(show) {
       noteFields.hidden = !show;
       addNoteBtn.classList.toggle('is-active', show);
       addNoteBtn.setAttribute('aria-pressed', String(show));
-      if (show) fitNote();
     }
     noteInput.value = (question && question.note) || '';
     showNote(!!noteInput.value);
-    noteInput.addEventListener('input', fitNote);
-    requestAnimationFrame(fitNote);
     addNoteBtn.addEventListener('click', () => {
       showNote(true);
       noteInput.focus();
@@ -709,6 +748,7 @@
       childList: true
     });
 
+    growInputs(card);
     return card;
   }
 
@@ -719,12 +759,12 @@
       <span class="chain-link-number"></span>
       <div class="chain-link-fields">
         <div class="chain-link-main">
-          <input type="text" class="chain-clue-input" placeholder="Užuomina">
+          <textarea class="chain-clue-input grow-input" rows="1" placeholder="Užuomina"></textarea>
           <span class="chain-clue-thumb-wrap" hidden><img class="option-img-thumb" alt="Nuotrauka"></span>
           <button type="button" class="remove-chain-link-btn" title="Pašalinti užuominą">${icon('close')}</button>
         </div>
         <input type="text" class="chain-clue-img-input" placeholder="Užuominos nuotraukos URL (nebūtina)">
-        <input type="text" class="chain-answer-input" placeholder="Atsakymas">
+        <textarea class="chain-answer-input grow-input" rows="1" placeholder="Atsakymas"></textarea>
       </div>
     `;
     const clueInput = row.querySelector('.chain-clue-input');
@@ -755,6 +795,7 @@
     syncClueImage();
     imgInput.addEventListener('change', syncClueImage);
     followTyping(imgInput, syncClueImage);
+    growInputs(row);
     return row;
   }
 
@@ -764,7 +805,7 @@
     const row = document.createElement('div');
     row.className = 'text-answer-row';
     row.innerHTML = `
-      <input type="text" class="answer-text-input" placeholder="Teisingas atsakymas">
+      <textarea class="answer-text-input grow-input" rows="1" placeholder="Teisingas atsakymas"></textarea>
       <button type="button" class="remove-text-answer-btn" title="Pašalinti atsakymą">${icon('close')}</button>
     `;
     row.querySelector('.answer-text-input').value = text || '';
@@ -772,6 +813,7 @@
     row
       .querySelector('.remove-text-answer-btn')
       .addEventListener('click', () => row.remove());
+    growInputs(row);
     return row;
   }
 
@@ -784,7 +826,7 @@
       <span class="hint-number"></span>
       <div class="hint-fields">
         <div class="hint-main">
-          <input type="text" class="hint-input" placeholder="Užuomina">
+          <textarea class="hint-input grow-input" rows="1" placeholder="Užuomina"></textarea>
           <span class="hint-thumb-wrap" hidden><img class="option-img-thumb" alt="Nuotrauka"></span>
           <button type="button" class="remove-hint-btn" title="Pašalinti užuominą">${icon('close')}</button>
         </div>
@@ -817,6 +859,7 @@
     syncHintImage();
     imgInput.addEventListener('change', syncHintImage);
     followTyping(imgInput, syncHintImage);
+    growInputs(row);
     return row;
   }
 
@@ -909,7 +952,7 @@
     card.innerHTML = `
       <div class="stage-header">
         <button type="button" class="toggle-stage-btn" title="Suskleisti/išskleisti etapą"><span class="chevron-icon"></span></button>
-        <input type="text" class="stage-name-input" placeholder="Etapo pavadinimas">
+        <textarea class="stage-name-input grow-input" rows="1" placeholder="Etapo pavadinimas"></textarea>
         <button type="button" class="preview-stage-btn move-btn" title="Peržiūrėti etapą">${icon('play')}</button>
         <button type="button" class="move-stage-up-btn move-btn" title="Kelti aukštyn"><span class="chevron-icon chevron-icon--up"></span></button>
         <button type="button" class="move-stage-down-btn move-btn" title="Kelti žemyn"><span class="chevron-icon"></span></button>
@@ -917,7 +960,7 @@
       </div>
       <div class="stage-body">
         <div class="stage-extra-fields">
-          <input type="text" class="stage-topic-input" placeholder="Tema (nebūtina)">
+          <textarea class="stage-topic-input grow-input" rows="1" placeholder="Tema (nebūtina)"></textarea>
           <textarea class="stage-description-input" rows="2" placeholder="Aprašymas (nebūtina)"></textarea>
         </div>
         <div class="questions-container"></div>
@@ -971,6 +1014,7 @@
       questionsContainer.appendChild(createQuestionCard({}));
     });
 
+    growInputs(card);
     return card;
   }
 
@@ -978,13 +1022,14 @@
     const row = document.createElement('div');
     row.className = 'rule-row';
     row.innerHTML = `
-      <input type="text" class="rule-input" placeholder="Taisyklė">
+      <textarea class="rule-input grow-input" rows="1" placeholder="Taisyklė"></textarea>
       <button type="button" class="remove-rule-btn" title="Pašalinti taisyklę">${icon('close')}</button>
     `;
     row.querySelector('.rule-input').value = rule || '';
     row
       .querySelector('.remove-rule-btn')
       .addEventListener('click', () => row.remove());
+    growInputs(row);
     return row;
   }
 
@@ -1163,6 +1208,10 @@
 
   function renderGame(stagesContainer, nameInput, game) {
     nameInput.value = (game && game.name) || '';
+    // A name filled in again (an imported game) is fitted again: its
+    // width hasn't changed.
+    growInputs(nameInput.parentNode);
+    fitGrowInput(nameInput);
     renderBackground(nameInput, game && game.background);
     renderRules(stagesContainer, game && game.rules);
     stagesContainer.innerHTML = '';

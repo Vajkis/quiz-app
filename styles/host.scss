@@ -363,9 +363,10 @@
     background: v.$color-danger-soft;
   }
 
-  // docs/ games list: the per-game preview (▶) and export (⭳) share the
+  // The games lists: the per-game preview (▶), export (⭳) and printing share the
   // row-button shape but aren't destructive — blue like the other export buttons.
   &.game-preview-btn,
+  &.game-print-btn,
   &.game-export-btn {
     color: v.$color-primary;
 
@@ -374,8 +375,9 @@
     }
   }
 
-  // a link (to preview.html), not a button — center the icon by hand
-  &.game-preview-btn {
+  // links (to the preview and the print page), not buttons — center the icon by hand
+  &.game-preview-btn,
+  &.game-print-btn {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2090,6 +2092,56 @@ input[type='checkbox'] {
   border-radius: v.$radius-sm;
 }
 
+// The host's own note, under the question's header: yellow, so it's never
+// taken for something the players see.
+.note-fields {
+  margin-bottom: 8px;
+  padding: 8px;
+  background: v.$color-note-soft;
+  border: 1px solid v.$color-note-border;
+  border-radius: v.$radius-sm;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.note-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.note-title {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: v.$color-note-text;
+
+  .icon {
+    font-size: 16px;
+  }
+}
+
+.note-input {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  font-size: 14px;
+  font-family: inherit;
+  color: v.$color-text;
+  background: v.$color-card;
+  border: 1px solid v.$color-border;
+  border-radius: v.$radius-sm;
+  // Grows with its text (game-editor-core.js), so no scrollbar or handle.
+  resize: none;
+  overflow: hidden;
+}
+
 .move-btn,
 .remove-stage-btn,
 .remove-question-btn,
@@ -2098,6 +2150,7 @@ input[type='checkbox'] {
 .remove-hint-btn,
 .remove-text-answer-btn,
 .remove-bonus-btn,
+.remove-note-btn,
 .remove-rule-btn,
 .remove-audio-btn {
   flex-shrink: 0;
@@ -2127,6 +2180,7 @@ input[type='checkbox'] {
 .remove-hint-btn,
 .remove-text-answer-btn,
 .remove-bonus-btn,
+.remove-note-btn,
 .remove-rule-btn,
 .remove-audio-btn {
   color: v.$color-danger;
@@ -2144,6 +2198,21 @@ input[type='checkbox'] {
   }
 }
 
+// A question's note button, yellow like the note it opens — filled in while
+// the question has one.
+.add-note-btn.move-btn {
+  font-size: 17px; // next to the ▶ (16px) and the chevrons, not the ✕
+  color: v.$color-note-text;
+
+  @include v.hover-only {
+    background: v.$color-note-soft;
+  }
+
+  &.is-active {
+    background: v.$color-note-soft;
+  }
+}
+
 // A stage's / question's ▶ (the editor's preview): the filled triangle
 // looks bigger than the chevrons beside it at the same size.
 .preview-stage-btn,
@@ -2156,6 +2225,7 @@ input[type='checkbox'] {
 .remove-hint-btn,
 .remove-text-answer-btn,
 .remove-bonus-btn,
+.remove-note-btn,
 .remove-rule-btn,
 .remove-audio-btn {
   width: 32px;

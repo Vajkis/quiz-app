@@ -56,6 +56,7 @@
         <a class="option" href="/host/games/<%= g.id %>/edit"><%= g.name %> (<%= g.stageCount %> etapai, <%= g.questionCount %> klausimai)</a>
         <a class="room-close-btn game-preview-btn" href="/host/games/<%= g.id %>/preview" title="Peržiūrėti žaidimą"><%- icon('play') %></a>
         <button type="button" class="room-close-btn game-export-btn" data-id="<%= g.id %>" title="Eksportuoti žaidimą"><%- icon('download') %></button>
+        <a class="room-close-btn game-print-btn" href="/host/games/<%= g.id %>/print" target="_blank" rel="noopener" title="Klausimai ir atsakymai (PDF)" aria-label="Klausimai ir atsakymai (PDF)"><%- icon('printer') %></a>
         <button class="room-close-btn game-delete-btn" data-id="<%= g.id %>" title="Ištrinti žaidimą"><%- icon('close') %></button>
       </div>
     <% }); %>

@@ -78,6 +78,7 @@ function render() {
       <a class="option" href="editor.html?id=${encodeURIComponent(id)}">${g.name} (${stageCount} etapai, ${questionCount} klausimai)</a>
       <a class="room-close-btn game-preview-btn" href="preview.html?id=${encodeURIComponent(id)}" title="Peržiūrėti žaidimą">${QuizIcons.icon('play')}</a>
       <button type="button" class="room-close-btn game-export-btn" title="Eksportuoti žaidimą">${QuizIcons.icon('download')}</button>
+      <a class="room-close-btn game-print-btn" href="print.html?id=${encodeURIComponent(id)}" target="_blank" rel="noopener" title="Klausimai ir atsakymai (PDF)" aria-label="Klausimai ir atsakymai (PDF)">${QuizIcons.icon('printer')}</a>
       <button type="button" class="room-close-btn game-delete-btn" title="Ištrinti žaidimą">${QuizIcons.icon('close')}</button>
     `;
     row.querySelector('.game-export-btn').addEventListener('click', () => {

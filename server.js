@@ -184,7 +184,8 @@ const YES_NO_OPTIONS = [
 // order, pointEach?: true on one worth a point per right answer), answer: 'yes'|'no' (yesno), hints: [string], hintImgs?:
 // [string] (each hint's picture, '' for a text one) and answer: string,
 // with no audio and its img always hidden (hints) or links: [{ clue, img?, answer }]
-// (chain) }] }] }) into the games.json shape. The first option in the array
+// (chain), and note?: string (the host's own, never shown in the game) }] }] })
+// into the games.json shape. The first option in the array
 // is always taken as the correct answer (see the editor's createOptionRow).
 //
 // Ids are only ever created here, on the server — never by the GitHub Pages
@@ -448,6 +449,10 @@ function normalizeGamePayload(body) {
         return { error: `Klausimas "${label}": įrašyk papildomą atsakymą` };
       if (bonusAnswer)
         question.bonus = { question: bonusQuestion, answer: bonusAnswer };
+      // The host's own note: never shown in the game, only in the editor
+      // and on the printed questions (/host/games/:gameId/print).
+      const note = typeof q.note === 'string' ? q.note.trim() : '';
+      if (note) question.note = note;
       questions.push(question);
     }
 
@@ -2631,6 +2636,15 @@ app.get('/host/games/:gameId/preview', (req, res) => {
   const game = games[req.params.gameId];
   if (!game) return renderGamesList(res, 'Žaidimas nerastas');
   res.render('host/game-preview', { docs: false, game });
+});
+
+// The game's questions with their answers and notes, as A4 pages to print
+// or save as a PDF (public/game-print.js) — the same page the GitHub Pages
+// site has.
+app.get('/host/games/:gameId/print', (req, res) => {
+  const game = games[req.params.gameId];
+  if (!game) return renderGamesList(res, 'Žaidimas nerastas');
+  res.render('host/game-print', { docs: false, game });
 });
 
 app.get('/host/:roomId(\\d{6})', (req, res) => {

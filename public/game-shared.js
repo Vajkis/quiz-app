@@ -70,7 +70,8 @@
   // point per right answer), answer: 'yes'|'no'
   // (yesno), links: [{ clue, img?, answer }] (chain) or hints: [string],
   // hintImgs?: [string] (each hint's picture, '' for a text one) and
-  // answer: string, with no audio and its img always hidden (hints) }] }] }, the first option
+  // answer: string, with no audio and its img always hidden (hints), and
+  // note?: string (the host's own, never shown in the game) }] }] }, the first option
   // being the correct one (the editor's own convention — see
   // createOptionRow in game-editor-core.js). It carries no ids at all: this
   // runs in the GitHub Pages editor and for exports, and ids are only ever
@@ -216,6 +217,10 @@
         const bonus = normalizeBonus(q.bonus);
         if (bonus && bonus.error) return { error: `Klausimas "${label}": ${bonus.error}` };
         if (bonus) question.bonus = bonus;
+        // The host's own note: never shown in the game, only in the editor
+        // and on the printed questions (game-print.js).
+        const note = typeof q.note === 'string' ? q.note.trim() : '';
+        if (note) question.note = note;
         questions.push(question);
       }
 

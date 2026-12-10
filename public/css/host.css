@@ -25,6 +25,9 @@
   --color-orange-soft: #ffedd5;
   --color-amber-text: #92400e;
   --color-amber-soft: #fef3c7;
+  --color-note-text: #d97706;
+  --color-note-border: #f59e0b;
+  --color-note-soft: #fef3c7;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.1);
   --shadow-overlay: 0 8px 24px rgba(140, 149, 159, 0.2);
 }
@@ -57,6 +60,9 @@
   --color-orange-soft: rgba(219, 109, 40, 0.15);
   --color-amber-text: #d29922;
   --color-amber-soft: rgba(187, 128, 9, 0.15);
+  --color-note-text: #d29922;
+  --color-note-border: #d29922;
+  --color-note-soft: rgba(187, 128, 9, 0.15);
   --shadow-card: 0 0 0 1px var(--color-border);
   --shadow-overlay: 0 8px 24px rgba(1, 4, 9, 0.85);
 }
@@ -88,6 +94,9 @@
   --color-orange-soft: #fff2d5;
   --color-amber-text: #603700;
   --color-amber-soft: #fcf7be;
+  --color-note-text: #603700;
+  --color-note-border: #603700;
+  --color-note-soft: #fcf7be;
   --shadow-card: 0 0 0 1px var(--color-border);
   --shadow-overlay: 0 8px 24px rgba(1, 4, 9, 0.2);
 }
@@ -119,6 +128,9 @@
   --color-orange-soft: rgba(255, 155, 79, 0.2);
   --color-amber-text: #f0b72f;
   --color-amber-soft: rgba(240, 183, 47, 0.2);
+  --color-note-text: #f0b72f;
+  --color-note-border: #f0b72f;
+  --color-note-soft: rgba(240, 183, 47, 0.2);
   --shadow-card: 0 0 0 1px var(--color-border);
   --shadow-overlay: 0 8px 24px rgba(1, 4, 9, 0.85);
 }
@@ -1040,15 +1052,15 @@ h1 {
     background: var(--color-danger-soft);
   }
 }
-.room-close-btn.game-preview-btn, .room-close-btn.game-export-btn {
+.room-close-btn.game-preview-btn, .room-close-btn.game-print-btn, .room-close-btn.game-export-btn {
   color: var(--color-primary);
 }
 @media (min-width: 992px) {
-  .room-close-btn.game-preview-btn:hover:not(:disabled), .room-close-btn.game-export-btn:hover:not(:disabled) {
+  .room-close-btn.game-preview-btn:hover:not(:disabled), .room-close-btn.game-print-btn:hover:not(:disabled), .room-close-btn.game-export-btn:hover:not(:disabled) {
     background: var(--color-primary-soft);
   }
 }
-.room-close-btn.game-preview-btn {
+.room-close-btn.game-preview-btn, .room-close-btn.game-print-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2607,6 +2619,51 @@ input[type=checkbox]:disabled {
   border-radius: 6px;
 }
 
+.note-fields {
+  margin-bottom: 8px;
+  padding: 8px;
+  background: var(--color-note-soft);
+  border: 1px solid var(--color-note-border);
+  border-radius: 6px;
+}
+.note-fields[hidden] {
+  display: none;
+}
+
+.note-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.note-title {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-note-text);
+}
+.note-title .icon {
+  font-size: 16px;
+}
+
+.note-input {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--color-text);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  resize: none;
+  overflow: hidden;
+}
+
 .move-btn,
 .remove-stage-btn,
 .remove-question-btn,
@@ -2615,6 +2672,7 @@ input[type=checkbox]:disabled {
 .remove-hint-btn,
 .remove-text-answer-btn,
 .remove-bonus-btn,
+.remove-note-btn,
 .remove-rule-btn,
 .remove-audio-btn {
   flex-shrink: 0;
@@ -2644,6 +2702,7 @@ input[type=checkbox]:disabled {
 .remove-hint-btn,
 .remove-text-answer-btn,
 .remove-bonus-btn,
+.remove-note-btn,
 .remove-rule-btn,
 .remove-audio-btn {
   color: var(--color-danger);
@@ -2656,6 +2715,7 @@ input[type=checkbox]:disabled {
   .remove-hint-btn:hover:not(:disabled),
   .remove-text-answer-btn:hover:not(:disabled),
   .remove-bonus-btn:hover:not(:disabled),
+  .remove-note-btn:hover:not(:disabled),
   .remove-rule-btn:hover:not(:disabled),
   .remove-audio-btn:hover:not(:disabled) {
     background: var(--color-danger-soft);
@@ -2671,6 +2731,19 @@ input[type=checkbox]:disabled {
   }
 }
 
+.add-note-btn.move-btn {
+  font-size: 17px;
+  color: var(--color-note-text);
+}
+@media (min-width: 992px) {
+  .add-note-btn.move-btn:hover:not(:disabled) {
+    background: var(--color-note-soft);
+  }
+}
+.add-note-btn.move-btn.is-active {
+  background: var(--color-note-soft);
+}
+
 .preview-stage-btn,
 .preview-question-btn {
   font-size: 16px;
@@ -2681,6 +2754,7 @@ input[type=checkbox]:disabled {
 .remove-hint-btn,
 .remove-text-answer-btn,
 .remove-bonus-btn,
+.remove-note-btn,
 .remove-rule-btn,
 .remove-audio-btn {
   width: 32px;

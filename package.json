@@ -1,6 +1,6 @@
 {
   "name": "quiz-app",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "private": true,
   "description": "Simple quiz app served over local network",
   "main": "server.js",
@@ -8,8 +8,8 @@
     "start": "npm run build:css && node server.js",
     "dev": "concurrently -k -n css,server -c yellow,blue \"npm:watch:css\" \"npm:dev:server\"",
     "dev:server": "nodemon server.js",
-    "build:css": "sass styles/host.scss:public/css/host.css styles/view.scss:public/css/view.css styles/player.scss:public/css/player.css styles/preview.scss:public/css/preview.css styles/summary.scss:public/css/summary.css --no-source-map",
-    "watch:css": "sass --watch styles/host.scss:public/css/host.css styles/view.scss:public/css/view.css styles/player.scss:public/css/player.css styles/preview.scss:public/css/preview.css styles/summary.scss:public/css/summary.css --no-source-map",
+    "build:css": "sass styles/host.scss:public/css/host.css styles/view.scss:public/css/view.css styles/player.scss:public/css/player.css styles/preview.scss:public/css/preview.css styles/summary.scss:public/css/summary.css styles/print.scss:public/css/print.css --no-source-map",
+    "watch:css": "sass --watch styles/host.scss:public/css/host.css styles/view.scss:public/css/view.css styles/player.scss:public/css/player.css styles/preview.scss:public/css/preview.css styles/summary.scss:public/css/summary.css styles/print.scss:public/css/print.css --no-source-map",
     "build:docs": "npm run build:css && node scripts/build-docs.js",
     "build:docs:watch": "nodemon --config nodemon.docs.json",
     "serve:docs": "node scripts/serve-docs.js",

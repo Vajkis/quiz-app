@@ -37,6 +37,10 @@
     'skip-forward': '<path d="M5 4.6v14.8a.6.6 0 0 0 .9.5l10.5-7.4a.6.6 0 0 0 0-1L5.9 4.1a.6.6 0 0 0-.9.5zM19 5v14"/>',
     zoom: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
+    // A sticky note with its corner folded: a question's note (the editor).
+    note: '<path d="M15 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10z"/><path d="M15 21v-4a2 2 0 0 1 2-2h4M7 8h10M7 12h6"/>',
+    printer:
+      '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/>',
     'arrow-left': '<path d="M19 12H5M12 19l-7-7 7-7"/>',
     'arrow-right': '<path d="M5 12h14M12 5l7 7-7 7"/>',
     'arrow-down': '<path d="M12 5v14M19 12l-7 7-7-7"/>',

@@ -52,11 +52,22 @@ fs.writeFileSync(
 );
 console.log(`${path.relative(root, previewTemplate)} -> docs${path.sep}preview.html`);
 
+// So is the page that prints a game's questions and answers (game-print.js).
+const printTemplate = path.join(root, 'views', 'host', 'game-print.ejs');
+fs.writeFileSync(
+  path.join(docsOut, 'print.html'),
+  ejs.render(fs.readFileSync(printTemplate, 'utf8'), { docs: true, icon }, { filename: printTemplate })
+);
+console.log(`${path.relative(root, printTemplate)} -> docs${path.sep}print.html`);
+
 console.log('Copying shared modules from public/...');
 copyFile(path.join(publicDir, 'css', 'host.css'), path.join(docsOut, 'css', 'host.css'));
 // The game preview page (preview.html) — the big screen's view.css plus its
 // own navigation bar, compiled from styles/preview.scss.
 copyFile(path.join(publicDir, 'css', 'preview.css'), path.join(docsOut, 'css', 'preview.css'));
+// The print page (print.html), compiled from styles/print.scss.
+copyFile(path.join(publicDir, 'css', 'print.css'), path.join(docsOut, 'css', 'print.css'));
+copyFile(path.join(publicDir, 'game-print.js'), path.join(docsOut, 'js', 'game-print.js'));
 copyFile(path.join(publicDir, 'game-shared.js'), path.join(docsOut, 'js', 'game-shared.js'));
 copyFile(path.join(publicDir, 'game-editor-core.js'), path.join(docsOut, 'js', 'game-editor-core.js'));
 copyFile(path.join(publicDir, 'game-media-zip.js'), path.join(docsOut, 'js', 'game-media-zip.js'));

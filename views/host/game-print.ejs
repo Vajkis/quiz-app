@@ -1,0 +1,53 @@
+<%# A game's questions, answers and notes as A4 pages to print or save as a
+    PDF (public/game-print.js). Rendered by the host (/host/games/:gameId/print)
+    and, with docs: true, by scripts/build-docs.js into docs/print.html
+    (?id= picks the game from the browser's storage), whose files sit in
+    js/ and css/ next to it. -%>
+<% const js = docs ? 'js/' : '/'; -%>
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="<%= docs ? '' : '/' %>favicon.svg" type="image/svg+xml">
+<link rel="icon" href="<%= docs ? '' : '/' %>favicon.ico" sizes="16x16 32x32 48x48">
+<%# Set to the game's name by game-print.js — also the PDF's file name the browser suggests. %>
+<title>Quiz - Klausimai ir atsakymai</title>
+<link rel="stylesheet" href="<%= docs ? '' : '/' %>css/print.css">
+</head>
+<body>
+<%# Only on screen: never printed. %>
+<div class="print-toolbar">
+  <a class="toolbar-link" href="<%= docs ? 'index.html' : '/host/games' %>"><%- icon('arrow-left') %> Žaidimai</a>
+  <span class="toolbar-hint">Spausdinimo lange pasirinkite „Išsaugoti kaip PDF“</span>
+  <button type="button" class="toolbar-btn" onclick="window.print()"><%- icon('printer') %> Spausdinti / PDF</button>
+</div>
+
+<main class="sheet" id="print-sheet"></main>
+
+<% if (docs) { %>
+<script src="js/game-shared.js"></script>
+<script src="js/storage.js"></script>
+<% } else { %>
+<script id="game-data" type="application/json"><%- JSON.stringify(game).replace(/</g, '\\u003c') %></script>
+<script src="/game-shared.js"></script>
+<% } %>
+<script src="<%= js %>game-print.js"></script>
+<script>
+  (function () {
+    <% if (docs) { %>
+    const id = new URLSearchParams(window.location.search).get('id');
+    const game = id ? QuizGameStorage.getGame(id) : null;
+    const notFound = 'Žaidimas nerastas šios naršyklės atmintyje';
+    <% } else { %>
+    const game = JSON.parse(document.getElementById('game-data').textContent);
+    const notFound = 'Žaidimas nerastas';
+    <% } %>
+    const sheet = document.getElementById('print-sheet');
+    if (!game || !QuizGamePrint.render(sheet, game)) {
+      sheet.appendChild(document.createElement('p')).textContent = notFound;
+    }
+  })();
+</script>
+</body>
+</html>

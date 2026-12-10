@@ -230,10 +230,18 @@
           <option value="chain">Grandinėlė</option>
           <option value="hints">Užuominos</option>
         </select>
+        <button type="button" class="add-note-btn move-btn" title="Pastaba (tik užrašams)" aria-label="Pastaba (tik užrašams)">${icon('note')}</button>
         <button type="button" class="preview-question-btn move-btn" title="Peržiūrėti klausimą">${icon('play')}</button>
         <button type="button" class="move-question-up-btn move-btn" title="Kelti aukštyn"><span class="chevron-icon chevron-icon--up"></span></button>
         <button type="button" class="move-question-down-btn move-btn" title="Kelti žemyn"><span class="chevron-icon"></span></button>
         <button type="button" class="remove-question-btn" title="Pašalinti klausimą">${icon('close')}</button>
+      </div>
+      <div class="note-fields" hidden>
+        <div class="note-header">
+          <span class="note-title">${icon('note')} Pastaba – tik užrašams, žaidime nerodoma</span>
+          <button type="button" class="remove-note-btn" title="Pašalinti pastabą" aria-label="Pašalinti pastabą">${icon('close')}</button>
+        </div>
+        <textarea class="note-input" rows="2" placeholder="Pvz. iš kur klausimas, ką paaiškinti parodžius atsakymą"></textarea>
       </div>
       <input type="text" class="question-text-input" placeholder="Klausimo tekstas">
       <label class="timer-field question-timer">
@@ -592,6 +600,37 @@
       bonusQuestionInput.value = '';
       bonusAnswerInput.value = '';
       showBonus(false);
+    });
+
+    // The host's own note, under the header: hidden until added with the
+    // header's note button, which stays marked while there is one. Grows
+    // with its text, like a stage's description.
+    const noteFields = card.querySelector('.note-fields');
+    const noteInput = card.querySelector('.note-input');
+    const addNoteBtn = card.querySelector('.add-note-btn');
+    const fitNote = () => {
+      if (noteFields.hidden) return;
+      noteInput.style.height = 'auto';
+      const border = noteInput.offsetHeight - noteInput.clientHeight;
+      noteInput.style.height = noteInput.scrollHeight + border + 'px';
+    };
+    function showNote(show) {
+      noteFields.hidden = !show;
+      addNoteBtn.classList.toggle('is-active', show);
+      addNoteBtn.setAttribute('aria-pressed', String(show));
+      if (show) fitNote();
+    }
+    noteInput.value = (question && question.note) || '';
+    showNote(!!noteInput.value);
+    noteInput.addEventListener('input', fitNote);
+    requestAnimationFrame(fitNote);
+    addNoteBtn.addEventListener('click', () => {
+      showNote(true);
+      noteInput.focus();
+    });
+    card.querySelector('.remove-note-btn').addEventListener('click', () => {
+      noteInput.value = '';
+      showNote(false);
     });
 
     // The type picks which answer fields show. Switching never throws
@@ -1205,6 +1244,9 @@
             question: qEl.querySelector('.bonus-question-input').value.trim(),
             answer: qEl.querySelector('.bonus-answer-input').value.trim()
           };
+        }
+        if (!qEl.querySelector('.note-fields').hidden) {
+          out.note = qEl.querySelector('.note-input').value.trim();
         }
         return out;
       });

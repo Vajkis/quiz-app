@@ -33,6 +33,8 @@
       <div class="stage-header season-section-header">
         <button type="button" class="toggle-stage-btn<%= open ? '' : ' collapsed' %>" title="Suskleisti/išskleisti sezoną"><span class="chevron-icon"></span></button>
         <span class="season-section-title">Sezonas <%= season.seasonId %></span>
+        <%# The season's summary, in a tab of its own, to save as a PDF. %>
+        <a class="season-summary-btn" href="/host/teams/seasons/<%= encodeURIComponent(season.seasonId) %>/summary" target="_blank" rel="noopener" title="Sezono suvestinė (PDF)" aria-label="Sezono suvestinė (PDF)"><%- icon('paper') %></a>
       </div>
       <div class="stage-body season-section-body"<%- open ? '' : ' style="max-height: 0px"' %>>
         <div class="season-section-inner">

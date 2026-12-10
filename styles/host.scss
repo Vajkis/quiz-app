@@ -2595,6 +2595,25 @@ input[type='checkbox'] {
   font-weight: 700;
 }
 
+// On the right of the season's header: its summary page (to save as a PDF).
+// Icon-only and round, like the other row buttons (.room-close-btn).
+.season-summary-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 22px; // icon-only buttons all draw their icon at 22px
+  color: v.$color-primary;
+  border-radius: 50%;
+  transition: background 0.15s ease;
+
+  @include v.hover-only {
+    background: v.$color-primary-soft;
+  }
+}
+
 // Inside the clipped body (like .questions-container), so the gap under the
 // header collapses along with it.
 .season-section-inner {

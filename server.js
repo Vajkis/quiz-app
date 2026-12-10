@@ -2360,6 +2360,151 @@ app.get('/host/teams', (req, res) => {
   });
 });
 
+// Places for a list already sorted best first, ties sharing one (1, 1, 3).
+function rankPlaces(items, scoreOf) {
+  items.forEach((item, i) => {
+    item.place =
+      i > 0 && scoreOf(items[i - 1]) === scoreOf(item) ? items[i - 1].place : i + 1;
+  });
+  return items;
+}
+
+const average = (nums) =>
+  nums.length ? nums.reduce((s, n) => s + n, 0) / nums.length : 0;
+
+// A season's summary (/host/teams/seasons/:seasonId/summary): its standings,
+// points per game, each game's winner, and every team's own breakdown down
+// to the stages, compared with the other teams'. Penalty points and team
+// ids stay out — this is the page that gets printed and handed around.
+// null when no team has played in the season.
+function buildSeasonSummary(seasonId) {
+  const teams = loadTeams();
+  const played = Object.entries(teams).filter(([, t]) => own(t.seasons, seasonId));
+  if (!played.length) return null;
+
+  // The games in the order they were played: each team's history keeps
+  // them in the order recorded, merged so a game only some teams played
+  // still lands after the one before it.
+  const gameOrder = [];
+  played.forEach(([, t]) => {
+    let at = -1;
+    Object.keys(t.seasons[seasonId]).forEach((gameId) => {
+      const i = gameOrder.indexOf(gameId);
+      if (i === -1) gameOrder.splice(++at, 0, gameId);
+      else at = Math.max(at, i);
+    });
+  });
+
+  const gameList = gameOrder.map((gameId, i) => {
+    const entries = played
+      .filter(([, t]) => own(t.seasons[seasonId], gameId))
+      .map(([teamId, t]) => ({ teamId, team: t, stages: t.seasons[seasonId][gameId] }));
+    // Stages in the game's own order while it's still there, the rest (since
+    // deleted from it) after, in the order recorded.
+    const keys = [];
+    const game = games[gameId];
+    if (game) {
+      game.stages.forEach((st) => {
+        if (entries.some((e) => own(e.stages, st.id) != null)) keys.push(st.id);
+      });
+    }
+    entries.forEach((e) =>
+      Object.keys(e.stages).forEach((k) => {
+        if (!keys.includes(k)) keys.push(k);
+      })
+    );
+    const stages = keys.map((stageKey) => {
+      const scores = entries
+        .map((e) => own(e.stages, stageKey))
+        .filter((n) => typeof n === 'number');
+      const named = entries.find((e) => own(e.stages, stageKey) != null);
+      return {
+        stageKey,
+        name: stageDisplayName(gameId, stageKey, named && named.team),
+        best: Math.max(...scores),
+        average: average(scores)
+      };
+    });
+    const results = rankPlaces(
+      entries
+        .map((e) => ({
+          teamId: e.teamId,
+          name: e.team.name,
+          total: Object.values(e.stages).reduce((s, n) => s + n, 0)
+        }))
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'lt')),
+      (r) => r.total
+    );
+    return {
+      gameId,
+      number: i + 1,
+      name: gameDisplayName(gameId, entries[0].team),
+      stages,
+      results,
+      best: results[0].total,
+      average: average(results.map((r) => r.total)),
+      winners: results.filter((r) => r.place === 1).map((r) => r.name)
+    };
+  });
+
+  const teamList = rankPlaces(
+    played
+      .map(([teamId, t]) => {
+        const teamGames = gameList
+          .map((g) => {
+            const result = g.results.find((r) => r.teamId === teamId);
+            if (!result) return null;
+            const stageScores = t.seasons[seasonId][g.gameId];
+            return {
+              game: g,
+              total: result.total,
+              place: result.place,
+              stages: g.stages
+                .filter((st) => typeof own(stageScores, st.stageKey) === 'number')
+                .map((st) => ({ ...st, score: stageScores[st.stageKey] }))
+            };
+          })
+          .filter(Boolean);
+        const best = teamGames.reduce((b, g) => (!b || g.total > b.total ? g : b), null);
+        return {
+          teamId,
+          name: t.name,
+          games: teamGames,
+          byGame: Object.fromEntries(teamGames.map((g) => [g.game.gameId, g])),
+          total: teamGames.reduce((s, g) => s + g.total, 0),
+          average: average(teamGames.map((g) => g.total)),
+          wins: teamGames.filter((g) => g.place === 1).length,
+          podiums: teamGames.filter((g) => g.place <= 3).length,
+          bestGame: best
+        };
+      })
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'lt')),
+    (t) => t.total
+  );
+
+  return {
+    seasonId,
+    games: gameList,
+    teams: teamList,
+    stageCount: gameList.reduce((s, g) => s + g.stages.length, 0),
+    maxTotal: Math.max(1, ...teamList.map((t) => t.total)),
+    teamGameAverage: average(teamList.flatMap((t) => t.games.map((g) => g.total)))
+  };
+}
+
+app.get('/host/teams/seasons/:seasonId/summary', (req, res) => {
+  const summary = buildSeasonSummary(req.params.seasonId);
+  if (!summary)
+    return res.status(404).send('Šiame sezone dar nesužaista nė vieno žaidimo');
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  res.render('host/season-summary', {
+    title: `Sezonas ${summary.seasonId} - suvestinė`,
+    summary,
+    generatedAt: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+  });
+});
+
 // Team history, with a team's pencil on: a point more or less for one stage
 // of a game it played in a season (a mistake noticed after the game, say).
 // Replies with the stage's new score and the game's and season's totals.

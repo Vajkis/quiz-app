@@ -3075,6 +3075,24 @@ input[type=checkbox]:disabled {
   font-weight: 700;
 }
 
+.season-summary-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+  color: var(--color-primary);
+  border-radius: 50%;
+  transition: background 0.15s ease;
+}
+@media (min-width: 992px) {
+  .season-summary-btn:hover:not(:disabled) {
+    background: var(--color-primary-soft);
+  }
+}
+
 .season-section-inner {
   margin-top: 8px;
 }

@@ -3147,14 +3147,25 @@ input[type=checkbox]:disabled {
 }
 
 .season-section-title {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  white-space: nowrap;
   font-size: 18px;
   font-weight: 700;
 }
 
+.season-summary-menu {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  min-width: 0;
+}
+
 .season-summary-btn {
   flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3169,6 +3180,62 @@ input[type=checkbox]:disabled {
   .season-summary-btn:hover:not(:disabled) {
     background: var(--color-primary-soft);
   }
+}
+
+.summary-bubbles {
+  --step: 35ms;
+  display: flex;
+  min-width: 0;
+  max-width: var(--fit, none);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.summary-bubbles::-webkit-scrollbar {
+  display: none;
+}
+
+.summary-bubble {
+  --d: calc((var(--n) - 1 - var(--i)) * var(--step));
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 0;
+  height: 28px;
+  margin: 2px 0;
+  margin-right: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: none;
+  background: var(--color-primary-soft);
+  border: none;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: width 0.15s ease-in var(--d), margin-right 0.15s ease-in var(--d), opacity 0.15s ease-in var(--d), transform 0.15s ease-in var(--d), background 0.15s ease, color 0.15s ease;
+}
+.is-open .summary-bubble {
+  --d: calc(var(--i) * var(--step));
+  width: 28px;
+  margin-right: 8px;
+  opacity: 1;
+  transform: none;
+  transition: width 0.15s ease-out var(--d), margin-right 0.15s ease-out var(--d), opacity 0.15s ease-out var(--d), transform 0.15s cubic-bezier(0.2, 1.3, 0.4, 1) var(--d), background 0.15s ease, color 0.15s ease;
+}
+@media (min-width: 992px) {
+  .summary-bubble:hover:not(:disabled) {
+    background: var(--color-primary);
+    color: var(--color-on-accent);
+  }
+}
+.summary-bubble.is-season {
+  font-size: 16px;
 }
 
 .season-section-inner {

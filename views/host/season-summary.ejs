@@ -16,6 +16,8 @@
   const signedNum = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + num(Math.abs(Math.round(n * 10) / 10));
   const placeClass = (p) => (p <= 3 ? ` place-${p}` : '');
   const s = summary;
+  // One game's summary rather than the whole season's: stages stand in for games.
+  const g1 = s.game;
 %>
 <%# Only on screen: never printed. %>
 <div class="summary-toolbar">
@@ -29,29 +31,37 @@
   <div class="sheet-part">
   <header class="summary-head">
     <div>
-      <p class="eyebrow">Komandų statistika</p>
-      <h1>Sezono <%= s.seasonId %> suvestinė</h1>
+      <p class="eyebrow"><%= g1 ? 'Sezonas ' + s.seasonId + ' · žaidimo statistika' : 'Komandų statistika' %></p>
+      <h1><%= g1 ? g1.name : 'Sezono ' + s.seasonId + ' suvestinė' %></h1>
     </div>
     <p class="generated">Sugeneruota <%= generatedAt %></p>
   </header>
 
   <section class="kpis">
     <div class="kpi"><span class="kpi-value"><%= s.teams.length %></span><span class="kpi-label">Komandos</span></div>
-    <div class="kpi"><span class="kpi-value"><%= s.games.length %></span><span class="kpi-label">Žaidimai</span></div>
-    <div class="kpi"><span class="kpi-value"><%= s.stageCount %></span><span class="kpi-label">Etapai</span></div>
-    <div class="kpi"><span class="kpi-value"><%= num(s.teamGameAverage) %></span><span class="kpi-label">Vid. taškų per žaidimą</span></div>
+    <% if (g1) { %>
+      <div class="kpi"><span class="kpi-value"><%= g1.stages.length %></span><span class="kpi-label">Etapai</span></div>
+      <div class="kpi"><span class="kpi-value"><%= num(g1.average) %></span><span class="kpi-label">Vid. taškų per komandą</span></div>
+      <div class="kpi"><span class="kpi-value"><%= g1.best %></span><span class="kpi-label">Daugiausia taškų</span></div>
+    <% } else { %>
+      <div class="kpi"><span class="kpi-value"><%= s.games.length %></span><span class="kpi-label">Žaidimai</span></div>
+      <div class="kpi"><span class="kpi-value"><%= s.stageCount %></span><span class="kpi-label">Etapai</span></div>
+      <div class="kpi"><span class="kpi-value"><%= num(s.teamGameAverage) %></span><span class="kpi-label">Vid. taškų per žaidimą</span></div>
+    <% } %>
   </section>
 
   <section class="block">
-    <h2>Bendra įskaita</h2>
+    <h2><%= g1 ? 'Žaidimo įskaita' : 'Bendra įskaita' %></h2>
     <table class="table standings">
       <thead>
         <tr>
           <th class="col-place">Vieta</th>
           <th>Komanda</th>
-          <th class="num">Žaid.</th>
-          <th class="num">Pergalės</th>
-          <th class="num">Vidurkis</th>
+          <% if (!g1) { %>
+            <th class="num">Žaid.</th>
+            <th class="num">Pergalės</th>
+            <th class="num">Vidurkis</th>
+          <% } %>
           <th class="col-bar">Taškai</th>
         </tr>
       </thead>
@@ -60,12 +70,14 @@
           <tr>
             <td class="col-place"><span class="place<%= placeClass(t.place) %>"><%= t.place %></span></td>
             <td class="team-name"><%= t.name %></td>
-            <td class="num"><%= t.games.length %></td>
-            <td class="num"><%= t.wins %></td>
-            <td class="num"><%= num(t.average) %></td>
+            <% if (!g1) { %>
+              <td class="num"><%= t.games.length %></td>
+              <td class="num"><%= t.wins %></td>
+              <td class="num"><%= num(t.average) %></td>
+            <% } %>
             <td class="col-bar">
               <span class="bar-cell">
-                <span class="bar" style="width: <%= Math.max(0, (t.total / s.maxTotal) * 100).toFixed(1) %>%"></span>
+                <span class="bar-track"><span class="bar" style="width: <%= Math.max(0, (t.total / s.maxTotal) * 100).toFixed(1) %>%"></span></span>
                 <span class="bar-value"><%= t.total %></span>
               </span>
             </td>
@@ -75,6 +87,66 @@
     </table>
   </section>
 
+  <% if (g1) { %>
+    <%# One game: its stages where a season has its games. %>
+    <section class="block">
+      <h2>Taškai pagal etapus</h2>
+      <div class="table-scroll">
+      <table class="table matrix">
+        <thead>
+          <tr>
+            <th>Komanda</th>
+            <% g1.stages.forEach(function(st) { %>
+              <th class="num" title="<%= st.name %>">E<%= st.number %></th>
+            <% }); %>
+            <th class="num">Iš viso</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% s.teams.forEach(function(t) { const tg = t.games[0]; %>
+            <tr>
+              <td class="team-name"><span class="place-inline"><%= t.place %>.</span> <%= t.name %></td>
+              <% g1.stages.forEach(function(st) { const r = tg.byStage[st.stageKey]; %>
+                <% if (!r) { %>
+                  <td class="num missing">–</td>
+                <% } else { %>
+                  <td class="num<%= r.score === st.best && st.best > 0 ? ' is-win' : '' %>"><%= r.score %></td>
+                <% } %>
+              <% }); %>
+              <td class="num total"><%= t.total %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>Etapai</h2>
+      <table class="table games">
+        <thead>
+          <tr>
+            <th class="col-place">Nr.</th>
+            <th>Etapas</th>
+            <th>Nugalėtojas</th>
+            <th class="num">Daugiausia</th>
+            <th class="num">Vidurkis</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% g1.stages.forEach(function(st) { %>
+            <tr>
+              <td class="col-place muted">E<%= st.number %></td>
+              <td><%= st.name %></td>
+              <td class="team-name"><%= st.best > 0 ? st.winners.join(', ') : '–' %></td>
+              <td class="num"><%= st.best %></td>
+              <td class="num"><%= num(st.average) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </section>
+  <% } else { %>
   <section class="block">
     <h2>Taškai pagal žaidimus</h2>
     <div class="table-scroll">
@@ -134,6 +206,7 @@
       </tbody>
     </table>
   </section>
+  <% } %>
 
   </div>
 
@@ -142,11 +215,49 @@
       <header class="team-head">
         <span class="place big<%= placeClass(t.place) %>"><%= t.place %></span>
         <div>
-          <p class="eyebrow">Sezonas <%= s.seasonId %> · <%= t.place %> vieta iš <%= s.teams.length %></p>
+          <p class="eyebrow">Sezonas <%= s.seasonId %><%= g1 ? ' · žaidimas' : '' %> · <%= t.place %> vieta iš <%= s.teams.length %></p>
           <h2><%= t.name %></h2>
         </div>
       </header>
 
+      <% if (g1) { const tg = t.games[0]; const stageWins = tg.stages.filter(function(st) { return st.score === st.best && st.best > 0; }).length; %>
+        <div class="kpis small">
+          <div class="kpi"><span class="kpi-value"><%= t.total %></span><span class="kpi-label">Taškai</span></div>
+          <div class="kpi"><span class="kpi-value"><%= t.place %> / <%= s.teams.length %></span><span class="kpi-label">Vieta</span></div>
+          <div class="kpi"><span class="kpi-value"><%= num(g1.average) %></span><span class="kpi-label">Komandų vidurkis</span></div>
+          <div class="kpi"><span class="kpi-value"><%= stageWins %> / <%= g1.stages.length %></span><span class="kpi-label">Laimėta etapų</span></div>
+        </div>
+        <% const bestStage = tg.stages.reduce(function(b, st) { return !b || st.score > b.score ? st : b; }, null); %>
+        <% if (bestStage) { %>
+          <p class="note">Geriausias etapas: <strong><%= bestStage.name %></strong> — <%= bestStage.score %> tšk.</p>
+        <% } %>
+
+        <h3>Etapai</h3>
+        <table class="table team-games">
+          <thead>
+            <tr>
+              <th class="col-place">Nr.</th>
+              <th>Etapas</th>
+              <th class="num">Taškai</th>
+              <th class="num">Geriausia</th>
+              <th class="num">Vidurkis</th>
+              <th class="num">Nuo vidurkio</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% tg.stages.forEach(function(st) { const d = st.score - st.average; %>
+              <tr>
+                <td class="col-place muted">E<%= st.number %></td>
+                <td><%= st.name %></td>
+                <td class="num total<%= st.score === st.best && st.best > 0 ? ' is-win' : '' %>"><%= st.score %></td>
+                <td class="num muted"><%= st.best %></td>
+                <td class="num muted"><%= num(st.average) %></td>
+                <td class="num <%= d > 0.05 ? 'up' : d < -0.05 ? 'down' : 'muted' %>"><%= signedNum(d) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } else { %>
       <div class="kpis small">
         <div class="kpi"><span class="kpi-value"><%= t.total %></span><span class="kpi-label">Taškai</span></div>
         <div class="kpi"><span class="kpi-value"><%= t.games.length %> / <%= s.games.length %></span><span class="kpi-label">Sužaista žaidimų</span></div>
@@ -212,6 +323,7 @@
           </div>
         <% }); %>
       </div>
+      <% } %>
     </section>
   <% }); %>
 </main>

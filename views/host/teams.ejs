@@ -33,8 +33,16 @@
       <div class="stage-header season-section-header">
         <button type="button" class="toggle-stage-btn<%= open ? '' : ' collapsed' %>" title="Suskleisti/išskleisti sezoną"><span class="chevron-icon"></span></button>
         <span class="season-section-title">Sezonas <%= season.seasonId %></span>
-        <%# The season's summary, in a tab of its own, to save as a PDF. %>
-        <a class="season-summary-btn" href="/host/teams/seasons/<%= encodeURIComponent(season.seasonId) %>/summary" target="_blank" rel="noopener" title="Sezono suvestinė (PDF)" aria-label="Sezono suvestinė (PDF)"><%- icon('paper') %></a>
+        <%# The summaries, each in a tab of its own, to save as a PDF: the button opens a bubble for the whole season and a numbered one per game (host.js). %>
+        <div class="season-summary-menu">
+          <button type="button" class="season-summary-btn" title="Suvestinė (PDF)" aria-label="Suvestinė (PDF)" aria-haspopup="true" aria-expanded="false"><%- icon('paper') %></button>
+          <div class="summary-bubbles" style="--n: <%= season.games.length + 1 %>">
+            <a class="summary-bubble is-season" style="--i: 0" href="/host/teams/seasons/<%= encodeURIComponent(season.seasonId) %>/summary" target="_blank" rel="noopener" title="Visas sezonas" aria-label="Visas sezonas"><%- icon('teams') %></a>
+            <% season.games.forEach(function(game, i) { %>
+              <a class="summary-bubble" style="--i: <%= i + 1 %>" href="/host/teams/seasons/<%= encodeURIComponent(season.seasonId) %>/games/<%= encodeURIComponent(game.gameId) %>/summary" target="_blank" rel="noopener" title="<%= i + 1 %>. <%= game.gameName %>" aria-label="<%= i + 1 %>. <%= game.gameName %>"><%= i + 1 %></a>
+            <% }); %>
+          </div>
+        </div>
       </div>
       <div class="stage-body season-section-body"<%- open ? '' : ' style="max-height: 0px"' %>>
         <div class="season-section-inner">

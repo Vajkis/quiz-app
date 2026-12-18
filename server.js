@@ -2342,6 +2342,14 @@ app.get('/host/teams', (req, res) => {
   const seasonList = Object.entries(seasonsById)
     .map(([seasonId, seasonTeams]) => ({
       seasonId,
+      // The games played in it, in order, each one able to have a summary.
+      games: seasonGameOrder(
+        seasonTeams.map((st) => [st.id, teams[st.id]]),
+        seasonId
+      ).map((gameId) => {
+        const player = seasonTeams.find((st) => st.games.some((g) => g.gameId === gameId));
+        return { gameId, gameName: gameDisplayName(gameId, teams[player.id]) };
+      }),
       teams: seasonTeams.sort(
         (a, b) => b.total - a.total || a.name.localeCompare(b.name, 'lt')
       )
@@ -2377,19 +2385,11 @@ function rankPlaces(items, scoreOf) {
 const average = (nums) =>
   nums.length ? nums.reduce((s, n) => s + n, 0) / nums.length : 0;
 
-// A season's summary (/host/teams/seasons/:seasonId/summary): its standings,
-// points per game, each game's winner, and every team's own breakdown down
-// to the stages, compared with the other teams'. Penalty points and team
-// ids stay out — this is the page that gets printed and handed around.
-// null when no team has played in the season.
-function buildSeasonSummary(seasonId) {
-  const teams = loadTeams();
-  const played = Object.entries(teams).filter(([, t]) => own(t.seasons, seasonId));
-  if (!played.length) return null;
-
-  // The games in the order they were played: each team's history keeps
-  // them in the order recorded, merged so a game only some teams played
-  // still lands after the one before it.
+// The games a season's teams played, in the order they were played: each
+// team's history keeps them in the order recorded, merged so a game only
+// some teams played still lands after the one before it. `played` is a list
+// of [teamId, team] for the teams that have the season in their history.
+function seasonGameOrder(played, seasonId) {
   const gameOrder = [];
   played.forEach(([, t]) => {
     let at = -1;
@@ -2399,6 +2399,27 @@ function buildSeasonSummary(seasonId) {
       else at = Math.max(at, i);
     });
   });
+  return gameOrder;
+}
+
+// A season's summary (/host/teams/seasons/:seasonId/summary): its standings,
+// points per game, each game's winner, and every team's own breakdown down
+// to the stages, compared with the other teams'. Penalty points and team
+// ids stay out — this is the page that gets printed and handed around.
+// With onlyGameId, the same page for that one game (/games/:gameId/summary):
+// its standings, points per stage, each stage's winner, and every team's
+// stages — what only makes sense across several games (wins, the matrix of
+// games) is left out, and `game` is set for the page to tell the two apart.
+// null when no team has played in the season (or the game in it).
+function buildSeasonSummary(seasonId, onlyGameId = null) {
+  const teams = loadTeams();
+  const played = Object.entries(teams).filter(
+    ([, t]) =>
+      own(t.seasons, seasonId) && (onlyGameId == null || own(t.seasons[seasonId], onlyGameId))
+  );
+  if (!played.length) return null;
+
+  const gameOrder = onlyGameId == null ? seasonGameOrder(played, seasonId) : [onlyGameId];
 
   const gameList = gameOrder.map((gameId, i) => {
     const entries = played
@@ -2423,13 +2444,19 @@ function buildSeasonSummary(seasonId) {
         .map((e) => own(e.stages, stageKey))
         .filter((n) => typeof n === 'number');
       const named = entries.find((e) => own(e.stages, stageKey) != null);
+      const best = Math.max(...scores);
       return {
         stageKey,
         name: stageDisplayName(gameId, stageKey, named && named.team),
-        best: Math.max(...scores),
-        average: average(scores)
+        best,
+        average: average(scores),
+        winners: entries
+          .filter((e) => own(e.stages, stageKey) === best)
+          .map((e) => e.team.name)
+          .sort((a, b) => a.localeCompare(b, 'lt'))
       };
     });
+    stages.forEach((st, n) => (st.number = n + 1));
     const results = rankPlaces(
       entries
         .map((e) => ({
@@ -2470,6 +2497,9 @@ function buildSeasonSummary(seasonId) {
             };
           })
           .filter(Boolean);
+        teamGames.forEach((g) => {
+          g.byStage = Object.fromEntries(g.stages.map((st) => [st.stageKey, st]));
+        });
         const best = teamGames.reduce((b, g) => (!b || g.total > b.total ? g : b), null);
         return {
           teamId,
@@ -2489,6 +2519,7 @@ function buildSeasonSummary(seasonId) {
 
   return {
     seasonId,
+    game: onlyGameId == null ? null : gameList[0],
     games: gameList,
     teams: teamList,
     stageCount: gameList.reduce((s, g) => s + g.stages.length, 0),
@@ -2497,17 +2528,34 @@ function buildSeasonSummary(seasonId) {
   };
 }
 
-app.get('/host/teams/seasons/:seasonId/summary', (req, res) => {
-  const summary = buildSeasonSummary(req.params.seasonId);
-  if (!summary)
-    return res.status(404).send('Šiame sezone dar nesužaista nė vieno žaidimo');
+function renderSeasonSummary(res, summary, notFound) {
+  if (!summary) return res.status(404).send(notFound);
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   res.render('host/season-summary', {
-    title: `Sezonas ${summary.seasonId} - suvestinė`,
+    title: summary.game
+      ? `Sezonas ${summary.seasonId} - ${summary.game.name} - suvestinė`
+      : `Sezonas ${summary.seasonId} - suvestinė`,
     summary,
     generatedAt: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
   });
+}
+
+app.get('/host/teams/seasons/:seasonId/summary', (req, res) => {
+  renderSeasonSummary(
+    res,
+    buildSeasonSummary(req.params.seasonId),
+    'Šiame sezone dar nesužaista nė vieno žaidimo'
+  );
+});
+
+// The same for one game of the season.
+app.get('/host/teams/seasons/:seasonId/games/:gameId/summary', (req, res) => {
+  renderSeasonSummary(
+    res,
+    buildSeasonSummary(req.params.seasonId, req.params.gameId),
+    'Šiame sezone šis žaidimas dar nesužaistas'
+  );
 });
 
 // Team history, with a team's pencil on: a point more or less for one stage

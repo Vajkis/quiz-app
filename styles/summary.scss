@@ -391,11 +391,19 @@ h3 {
   gap: 8px;
 }
 
+// The bar's width is a share of this track, which the number beside it
+// doesn't eat into — else the longest bars all get squeezed to one length.
+.bar-track {
+  flex: 1;
+  min-width: 0;
+}
+
 .bar {
+  display: block;
   height: 10px;
   min-width: 2px;
   background: $primary;
-  border-radius: 0 4px 4px 0;
+  border-radius: 4px;
 }
 
 .bar-value {

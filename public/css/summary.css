@@ -351,11 +351,17 @@ h3 {
   gap: 8px;
 }
 
+.bar-track {
+  flex: 1;
+  min-width: 0;
+}
+
 .bar {
+  display: block;
   height: 10px;
   min-width: 2px;
   background: #3b82f6;
-  border-radius: 0 4px 4px 0;
+  border-radius: 4px;
 }
 
 .bar-value {

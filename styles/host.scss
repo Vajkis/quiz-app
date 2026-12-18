@@ -2665,16 +2665,30 @@ input[type='checkbox'] {
 }
 
 .season-section-title {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto; // never squeezed: the summary bubbles stop short of it
+  white-space: nowrap;
   font-size: 18px;
   font-weight: 700;
 }
 
-// On the right of the season's header: its summary page (to save as a PDF).
+// On the right of the season's header: the button for its summaries (to save
+// as PDFs), which pops out a bubble for each — see .summary-bubbles.
+.season-summary-menu {
+  // The button on the right, the bubbles slid out on its left, in the
+  // header's own row — the title makes room first, then they scroll.
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  min-width: 0;
+}
+
 // Icon-only and round, like the other row buttons (.room-close-btn).
 .season-summary-btn {
   flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2687,6 +2701,90 @@ input[type='checkbox'] {
 
   @include v.hover-only {
     background: v.$color-primary-soft;
+  }
+}
+
+// The bubbles beside the button: the whole season's (an icon) and a numbered
+// one per game, in the order they were played, like the summary's Ž1, Ž2…
+// (the name in the tooltip). Each grows out of nothing next to the button,
+// pushing the ones before it to the left, one after another; shut, they
+// shrink back into it, the last first. The row takes the room it needs (the
+// title gives way), and scrolls sideways when that isn't enough (the wheel
+// too, see host.js). --n is how many there are, --i the place of each
+// (0 = the season's), set in teams.ejs.
+.summary-bubbles {
+  --step: 35ms; // between one bubble and the next
+  display: flex;
+  min-width: 0;
+  // As wide as fits between the title and the button, in whole bubbles (36px
+  // each with its gap) so none is cut off — host.js sets --fit. Past that it
+  // scrolls, a bubble at a time.
+  max-width: var(--fit, none);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none; // a bar would make the header taller
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.summary-bubble {
+  --d: calc((var(--n) - 1 - var(--i)) * var(--step)); // shutting: the nearest the button first
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  // Shut: no room taken.
+  width: 0;
+  height: 28px; // a little smaller than the 32px button beside them
+  margin: 2px 0;
+  margin-right: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  color: v.$color-primary;
+  text-decoration: none;
+  background: v.$color-primary-soft;
+  border: none;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    width 0.15s ease-in var(--d),
+    margin-right 0.15s ease-in var(--d),
+    opacity 0.15s ease-in var(--d),
+    transform 0.15s ease-in var(--d),
+    background 0.15s ease,
+    color 0.15s ease;
+
+  .is-open & {
+    --d: calc(var(--i) * var(--step)); // opening: the season's first
+    width: 28px;
+    margin-right: 8px;
+    opacity: 1;
+    transform: none;
+    transition:
+      width 0.15s ease-out var(--d),
+      margin-right 0.15s ease-out var(--d),
+      opacity 0.15s ease-out var(--d),
+      transform 0.15s cubic-bezier(0.2, 1.3, 0.4, 1) var(--d),
+      background 0.15s ease,
+      color 0.15s ease;
+  }
+
+  // Filled in on hover.
+  @include v.hover-only {
+    background: v.$color-primary;
+    color: v.$color-on-accent;
+  }
+
+  // The whole season: the same, with an icon instead of a number.
+  &.is-season {
+    font-size: 16px;
   }
 }
 

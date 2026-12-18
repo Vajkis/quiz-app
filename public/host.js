@@ -1438,6 +1438,58 @@ seasonSections.forEach((section) => {
   }
   section.collapse = { set, isCollapsed: () => collapsed };
 
+  // The summary button pops out a bubble per summary (the season's, then
+  // each game's). Shut again by the button, Escape, or picking one — not by
+  // a click elsewhere.
+  const summaryMenu = section.querySelector('.season-summary-menu');
+  if (summaryMenu) {
+    const summaryBtn = summaryMenu.querySelector('.season-summary-btn');
+    const bubbles = summaryMenu.querySelector('.summary-bubbles');
+    const title = section.querySelector('.season-section-title');
+    // The row is as wide as fits between the title's text and the button, in
+    // whole bubbles (28px and an 8px gap each) so the last one isn't cut off.
+    const fitBubbles = () => {
+      const text = document.createRange();
+      text.selectNodeContents(title);
+      const room =
+        summaryMenu.getBoundingClientRect().right -
+        summaryBtn.offsetWidth -
+        text.getBoundingClientRect().right -
+        8; // a gap after the title
+      bubbles.style.setProperty('--fit', Math.max(1, Math.floor(room / 36)) * 36 + 'px');
+    };
+    const setMenu = (open) => {
+      if (open) {
+        fitBubbles();
+        bubbles.scrollLeft = 0;
+      }
+      summaryMenu.classList.toggle('is-open', open);
+      summaryBtn.setAttribute('aria-expanded', String(open));
+    };
+    window.addEventListener('resize', () => {
+      if (summaryMenu.classList.contains('is-open')) fitBubbles();
+    });
+    summaryBtn.addEventListener('click', () => {
+      setMenu(!summaryMenu.classList.contains('is-open'));
+    });
+    summaryMenu.addEventListener('click', (e) => {
+      if (e.target.closest('.summary-bubble')) setMenu(false);
+    });
+    // The wheel scrolls the row sideways when the bubbles don't all fit.
+    bubbles.addEventListener(
+      'wheel',
+      (e) => {
+        if (bubbles.scrollWidth <= bubbles.clientWidth || e.deltaX) return;
+        e.preventDefault();
+        bubbles.scrollLeft += e.deltaY;
+      },
+      { passive: false }
+    );
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') setMenu(false);
+    });
+  }
+
   toggleBtn.addEventListener('click', () => {
     set(!collapsed);
     if (collapsed) return;

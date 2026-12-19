@@ -842,6 +842,12 @@ function recordStageScores(room, stage, stageScores) {
     if (!(stage.id in gameStages)) created.push(teamId);
     gameStages[stage.id] = (gameStages[stage.id] || 0) + score;
     rememberHistoryNames(teams[teamId]);
+    // Every stage played in the game moves it on, so it ends up holding the
+    // time of the last one. (Not the pencil on the history page — that only
+    // corrects what was already played.)
+    teams[teamId].playedAt = teams[teamId].playedAt || {};
+    teams[teamId].playedAt[room.seasonId] = teams[teamId].playedAt[room.seasonId] || {};
+    teams[teamId].playedAt[room.seasonId][room.gameId] = Date.now();
   });
   saveTeams(teams);
   return created;
@@ -865,10 +871,23 @@ function unrecordStageScores(room, stage, stageScores, created) {
     );
     if (!created.includes(teamId) || gameStages[stage.id] !== 0) return;
     delete gameStages[stage.id];
-    if (!Object.keys(gameStages).length) delete seasonGames[room.gameId];
+    if (!Object.keys(gameStages).length) {
+      delete seasonGames[room.gameId];
+      forgetPlayedAt(teams[teamId], room.seasonId, room.gameId);
+    }
     if (!Object.keys(seasonGames).length) delete seasons[room.seasonId];
   });
   saveTeams(teams);
+}
+
+// Takes the time a game was played off a team's history (see
+// recordStageScores) once the game is no longer in it, leaving nothing empty.
+function forgetPlayedAt(team, seasonId, gameId) {
+  const bySeason = team.playedAt;
+  if (!bySeason || !bySeason[seasonId]) return;
+  delete bySeason[seasonId][gameId];
+  if (!Object.keys(bySeason[seasonId]).length) delete bySeason[seasonId];
+  if (!Object.keys(bySeason).length) delete team.playedAt;
 }
 
 // The current stage's points — every team that joined the room, not just
@@ -2467,9 +2486,15 @@ function buildSeasonSummary(seasonId, onlyGameId = null) {
         .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'lt')),
       (r) => r.total
     );
+    // When it was played: the latest time any team has for it, or null for a
+    // game played before the time was kept.
+    const times = entries
+      .map((e) => own(own(e.team.playedAt, seasonId), gameId))
+      .filter((n) => typeof n === 'number');
     return {
       gameId,
       number: i + 1,
+      playedAt: times.length ? Math.max(...times) : null,
       name: gameDisplayName(gameId, entries[0].team),
       stages,
       results,
@@ -2530,7 +2555,11 @@ function buildSeasonSummary(seasonId, onlyGameId = null) {
 
 function renderSeasonSummary(res, summary, notFound) {
   if (!summary) return res.status(404).send(notFound);
-  const now = new Date();
+  // The page is dated by the season's last game (the order is the order
+  // played) — when that was, not when the page is opened. A game from before
+  // the time was kept has none, so the page falls back to today's.
+  const lastGame = summary.games[summary.games.length - 1];
+  const now = new Date(lastGame.playedAt == null ? Date.now() : lastGame.playedAt);
   const pad = (n) => String(n).padStart(2, '0');
   res.render('host/season-summary', {
     title: summary.game
@@ -2603,6 +2632,7 @@ app.delete('/api/host/teams/:teamId/seasons/:seasonId/games/:gameId', (req, res)
     return res.status(404).json({ error: 'Žaidimas nerastas' });
   const gameName = gameDisplayName(gameId, team);
   delete seasonGames[gameId];
+  forgetPlayedAt(team, seasonId, gameId);
   if (!Object.keys(seasonGames).length) delete team.seasons[seasonId];
   if (!Object.keys(team.seasons).length) delete team.seasons;
   const played = Object.values(team.seasons || {}).some((g) => own(g, gameId));
